@@ -891,12 +891,17 @@
     var DA = JSON.parse(JSON.stringify(app.ctx.devArea || {}));
     var daForm = h('div', { class: 'form' });
     ZK_ORDER.forEach(function (zk) {
-      daForm.appendChild(h('label', { text: zk + ', м²' }));
-      daForm.appendChild(h('input', { inputmode: 'decimal', placeholder: '0', value: DA[zk] ? String(DA[zk]).replace('.', ',') : '',
-        onchange: function (e) { var v = e.target.value.trim(); DA[zk] = v === '' ? 0 : engineNum(v); } }));
+      var cur = DA[zk];
+      var arr = DA[zk] = ENGINE_MONTHS.map(function (m, i) { return Array.isArray(cur) ? engineNum(cur[i]) : engineNum(cur); });
+      daForm.appendChild(h('label', { text: zk + ', м² по месяцам' }));
+      daForm.appendChild(h('div', { class: 'months5' }, ENGINE_MONTHS.map(function (m, i) {
+        return h('label', { class: 'mini' }, [h('span', { text: m }), h('input', { inputmode: 'decimal', placeholder: '0', 'aria-label': 'Застройщик ' + zk + ' ' + m,
+          value: arr[i] ? String(arr[i]).replace('.', ',') : '',
+          onchange: function (e) { var v = e.target.value.trim(); arr[i] = v === '' ? 0 : engineNum(v); } })]);
+      })));
     });
     main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Площадь застройщика к списанию' }),
-      h('p', { class: 'hint', text: 'Непроданные квартиры застройщика без теплосчётчиков: в «Вводе» их площадь не включается (ни в итого, ни в «без счётчиков»), тарифы считаются без неё. ' +
+      h('p', { class: 'hint', text: 'Непроданные квартиры застройщика без теплосчётчиков, по месяцам (после продажи квартира уходит из этой площади и с этого месяца вводится в «Вводе» как у всех собственников). В «Вводе» площадь застройщика не включается (ни в итого, ни в «без счётчиков»), тарифы считаются без неё. ' +
         'В 1С застройщику начисляется по тарифу без счётчика и тарифу котельной, в конце сезона начисление списывается. Здесь — площадь для сверки: «Начисление» покажет начисление застройщику и итог «как в 1С».' }),
       daForm,
       h('button', { class: 'primary', text: 'Сохранить площадь застройщика', onclick: function () { saveStore('devArea', DA); } })]));

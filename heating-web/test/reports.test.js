@@ -80,6 +80,9 @@ var hD = acD.headers.indexOf('Застройщик: газ, грн'), rD = acD.r
 check('застройщик: газ = 249,3 × тариф без счётчика (' + rD[1][hD].toFixed(2) + ')', Math.abs(rD[1][hD] - 249.3 * wD[1].tNo) < 0.01 &&
   rD.every(function (r) { return r.length === acD.headers.length; }) && resDev.tables[1].rows.filter(function (r) { return r[1] === 'Атлант'; })[0][hD] === 0);
 check('застройщик: котельная = 249,3 × тариф кошториса (декабрь ' + rD[1][hD + 1].toFixed(2) + ')', Math.abs(rD[1][hD + 1] - 249.3 * kosht['Лимнос'].tariff) < 0.01);
+var resDev2 = ctx.repBuildAll({ plan: fx.rows, fact: fact, settings: ctx.engineDefaultSettings(), koshtPlan: kosht, koshtFact: kosht, devArea: { 'Лимнос': [249.3, 249.3, 180, 180, 0] } });
+var rD2 = resDev2.tables[1].rows.filter(function (r) { return r[1] === 'Лимнос'; });
+check('застройщик по месяцам: январь 180 м², март 0 (' + rD2[2][hD].toFixed(2) + ' / ' + rD2[4][hD] + ')', Math.abs(rD2[2][hD] - 180 * wD[2].tNo) < 0.01 && rD2[4][hD] === 0 && rD2[4][hD + 1] === 0);
 var marks = ctx.repResultMarks(rt);
 check('результат: строки «Результат…» выделены', marks.totalIdx.length === 3 * 5);
 check('кошторис-таблица: пустые статьи скрыты', ctx.repKoshtTable('Лимнос', kosht['Лимнос']).rows.length === ctx.koshtShownArticles(kosht['Лимнос']).length + 3 && ctx.koshtShownArticles(kosht['Лимнос']).length === 8);

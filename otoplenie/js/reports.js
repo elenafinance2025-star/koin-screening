@@ -186,7 +186,7 @@ function repTariffs(calc, koshtFact) {
 
 /** 2. Отчёт по начислению: содержание котельной и газ, план / факт / отклонение. */
 /**
- * devArea: { zk: м² } — площадь застройщика без теплосчётчиков, не участвующая в расчёте тарифов: в 1С ей начисляется
+ * devArea: { zk: [м² ноя…мар] } (или одно число на сезон) — площадь застройщика без теплосчётчиков, не участвующая в расчёте тарифов: в 1С ей начисляется
  * по тарифу без счётчика и тарифу котельной, в конце сезона начисление списывается. Колонки — для сверки с 1С.
  */
 function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea) {
@@ -203,7 +203,8 @@ function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea) 
     var boilerFact = repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)) * repKoshtArea(koshtFact, w.zk);
     var f = function (v) { return isFact ? v : ''; };
     var d = function (a, b) { return isFact ? a - b : ''; };
-    var dev = engineNum(devArea[w.zk]);
+    var dv = devArea[w.zk];
+    var dev = Array.isArray(dv) ? engineNum(dv[w.monthIdx]) : engineNum(dv);
     var devGas = dev * engineNum(w.tNo);
     var devBoiler = dev * engineRound(repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)), 2);
     return [w.month, w.zk,
