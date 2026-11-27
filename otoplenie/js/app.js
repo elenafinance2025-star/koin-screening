@@ -621,6 +621,8 @@
     ]);
   }
 
+  var SHOW_MANUAL_ADDITIONS = false;
+
   var TABLE_LEGENDS = {
     overlimit: [
       ['Данные', '«факт» — месяц посчитан по введённому счёту, «план» — по плановым данным. Все суммы — по этим рабочим данным.'],
@@ -703,6 +705,9 @@
     main.appendChild(h('div', { class: 'bar' }, [zkSelect(app.zk, function (v) { app.zk = v; render(); })]));
     var k = ctx.koshtFact[app.zk];
     if (k) main.appendChild(tableEl(repKoshtTable(app.zk, k)));
+    // Ручные добавки скрыты: все расходы котельной (свет, вода, ремонты) идут через смету в файле.
+    // Ранее сохранённые добавки (store 'manual') по-прежнему учитываются в кошторисе.
+    if (SHOW_MANUAL_ADDITIONS) {
     // Ручные добавки
     var manual = JSON.parse(JSON.stringify(ctx.manual || {}));
     var mz = manual[app.zk] = manual[app.zk] || {};
@@ -725,6 +730,7 @@
         h('thead', {}, [h('tr', {}, [h('th', { text: 'Статья' })].concat(ENGINE_MONTHS.map(function (m) { return h('th', { text: m }); })))]), tb])]),
       h('button', { class: 'primary', text: 'Сохранить добавки', onclick: function () { saveStore('manual', manual); } })
     ]));
+    }
   }
 
   function importSmeta() {
