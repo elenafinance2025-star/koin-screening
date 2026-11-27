@@ -74,6 +74,12 @@ var r3 = res3.tables[5].rows.filter(function (r) { return r[0] === 'Лимнос
 var c3 = rget(r3, 'Расход: котельная (с НДС)');
 check('результат: одно поле с НДС — план 1 394 602,80, факт 918 950 как есть', Math.abs(c3[2] - 1394602.8) < 0.01 && Math.abs(c3[4] - 918950) < 0.01 && c3[6] === 'факт за сезон');
 check('результат: строк «без НДС» нет', !r3.some(function (r) { return /без НДС/.test(r[1]); }));
+var resDev = ctx.repBuildAll({ plan: fx.rows, fact: fact, settings: ctx.engineDefaultSettings(), koshtPlan: kosht, koshtFact: kosht, devArea: { 'Лимнос': 249.3 } });
+var acD = resDev.tables[1], wD = resDev.workCalc.filter(function (r) { return r.zk === 'Лимнос'; });
+var hD = acD.headers.indexOf('Застройщик: газ, грн'), rD = acD.rows.filter(function (r) { return r[1] === 'Лимнос'; });
+check('застройщик: газ = 249,3 × тариф без счётчика (' + rD[1][hD].toFixed(2) + ')', Math.abs(rD[1][hD] - 249.3 * wD[1].tNo) < 0.01 &&
+  rD.every(function (r) { return r.length === acD.headers.length; }) && resDev.tables[1].rows.filter(function (r) { return r[1] === 'Атлант'; })[0][hD] === 0);
+check('застройщик: котельная = 249,3 × тариф кошториса (декабрь ' + rD[1][hD + 1].toFixed(2) + ')', Math.abs(rD[1][hD + 1] - 249.3 * kosht['Лимнос'].tariff) < 0.01);
 var marks = ctx.repResultMarks(rt);
 check('результат: строки «Результат…» выделены', marks.totalIdx.length === 3 * 5);
 check('кошторис-таблица: пустые статьи скрыты', ctx.repKoshtTable('Лимнос', kosht['Лимнос']).rows.length === ctx.koshtShownArticles(kosht['Лимнос']).length + 3 && ctx.koshtShownArticles(kosht['Лимнос']).length === 8);

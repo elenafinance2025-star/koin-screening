@@ -106,6 +106,7 @@
       journal: journal, closed: closed, koshtFact: koshtFact, koshtPlan: snap ? snap.kosht : koshtFact,
       planFixedAt: snap ? snap.fixedAt : '',
       boilerCosts: store('boilerCosts', {}),
+      devArea: store('devArea', {}),
       gasTariffs: store('gasTariffs', gasDefaultTariffs()),
       gasPlanTariffs: snap && snap.gasTariffs ? snap.gasTariffs : null,
       gasPlanFixedAt: snap && snap.gasTariffs ? snap.fixedAt : ''
@@ -640,6 +641,7 @@
       ['Газ, счёт', 'Объём газа (тыс. м³) и счёт поставщика: план, факт и отклонение.'],
       ['Начислено газ', 'Сумма начислений жильцам по газовым тарифам месяца.'],
       ['Δ', 'Факт минус план; показывается только для месяцев с введённым фактом.'],
+      ['Застройщик', 'Площадь застройщика («Настройки») × тариф без счётчика (газ) и × тариф котельной месяца. Это начисление в 1С сверх счёта поставщика, в конце сезона списывается. «Всего начислено с застройщиком» = начислено газ + котельная + застройщик — для сверки с 1С (по рабочим данным: факт, где есть, иначе план).'],
       ['ЗАПАС', 'Начислено жильцам по газовым тарифам минус счёт поставщика, грн. Плюс — собрано больше счёта (например, заранее собранный сверхлимит), минус — меньше. «нараст.» — с начала сезона; к концу сезона нарастающий запас ≈ 0, если сверхлимит разнесён полностью. Факт — только по месяцам с введённым счётом.']
     ]
   };
@@ -884,6 +886,20 @@
         saveStore('gasTariffs', G);
       } }),
       h('button', { text: 'Вернуть значения по умолчанию', onclick: function () { saveStore('gasTariffs', gasDefaultTariffs()); } })]));
+
+    // Площадь застройщика к списанию
+    var DA = JSON.parse(JSON.stringify(app.ctx.devArea || {}));
+    var daForm = h('div', { class: 'form' });
+    ZK_ORDER.forEach(function (zk) {
+      daForm.appendChild(h('label', { text: zk + ', м²' }));
+      daForm.appendChild(h('input', { inputmode: 'decimal', placeholder: '0', value: DA[zk] ? String(DA[zk]).replace('.', ',') : '',
+        onchange: function (e) { var v = e.target.value.trim(); DA[zk] = v === '' ? 0 : engineNum(v); } }));
+    });
+    main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Площадь застройщика к списанию' }),
+      h('p', { class: 'hint', text: 'Непроданные квартиры застройщика без теплосчётчиков: в «Вводе» их площадь не включается (ни в итого, ни в «без счётчиков»), тарифы считаются без неё. ' +
+        'В 1С застройщику начисляется по тарифу без счётчика и тарифу котельной, в конце сезона начисление списывается. Здесь — площадь для сверки: «Начисление» покажет начисление застройщику и итог «как в 1С».' }),
+      daForm,
+      h('button', { class: 'primary', text: 'Сохранить площадь застройщика', onclick: function () { saveStore('devArea', DA); } })]));
 
     // Реквизиты
     var R = JSON.parse(JSON.stringify(app.ctx.requisites));

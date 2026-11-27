@@ -63,7 +63,7 @@ function repBuildAll(ctx) {
     workCalc: workCalc,
     tables: [
       repTariffs(workCalc, ctx.koshtFact),
-      repAccrual(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact),
+      repAccrual(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact, ctx.devArea || {}),
       repOverlimit(planIdx, workCalc, factIdx),
       repPlanFact(planIdx, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact),
       repDetails(workCalc),
@@ -185,7 +185,12 @@ function repTariffs(calc, koshtFact) {
 }
 
 /** 2. Отчёт по начислению: содержание котельной и газ, план / факт / отклонение. */
-function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact) {
+/**
+ * devArea: { zk: м² } — площадь застройщика без теплосчётчиков, не участвующая в расчёте тарифов: в 1С ей начисляется
+ * по тарифу без счётчика и тарифу котельной, в конце сезона начисление списывается. Колонки — для сверки с 1С.
+ */
+function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea) {
+  devArea = devArea || {};
   var pIdx = repIndex(planCalc);
   var reserveAcc = {};
   var rows = workCalc.map(function (w) {
@@ -198,24 +203,30 @@ function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact) {
     var boilerFact = repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)) * repKoshtArea(koshtFact, w.zk);
     var f = function (v) { return isFact ? v : ''; };
     var d = function (a, b) { return isFact ? a - b : ''; };
+    var dev = engineNum(devArea[w.zk]);
+    var devGas = dev * engineNum(w.tNo);
+    var devBoiler = dev * engineRound(repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)), 2);
     return [w.month, w.zk,
       boilerPlan, isFact ? boilerFact : '', d(boilerFact, boilerPlan),
       engineNum(p.gas), f(w.gas), d(w.gas, engineNum(p.gas)),
       engineNum(p.billReal), f(w.billReal), d(w.billReal, engineNum(p.billReal)),
       engineNum(p.charged), f(w.charged), d(w.charged, engineNum(p.charged)),
-      reserveFact, isFact ? reserveAcc[w.zk] : ''];
+      reserveFact, isFact ? reserveAcc[w.zk] : '',
+      devGas, devBoiler, w.charged + boilerFact + devGas + devBoiler];
   });
   return {
     id: 'accrual', title: 'Начисление: содержание котельной и расход газа (план / факт)',
-    note: 'Котельная: тариф кошториса × площадь × доля месяца (ноябрь — 50 % при 4,5 мес., 100 % при 5 мес.). Газ: объём, счёт поставщика и начислено по газовым тарифам. Факт показывается только для месяцев с введёнными счетами.',
+    note: 'Котельная: тариф кошториса × площадь × доля месяца (ноябрь — 50 % при 4,5 мес., 100 % при 5 мес.). Газ: объём, счёт поставщика и начислено по газовым тарифам. Факт показывается только для месяцев с введёнными счетами. ' +
+      'Застройщик — площадь без счётчиков, не участвующая в расчёте тарифов («Настройки»): начисление в 1С по тарифу без счётчика и тарифу котельной, в конце сезона списывается.',
     headers: ['Месяц', 'ЖК',
       'Котельная план, грн', 'Котельная факт, грн', 'Котельная Δ, грн',
       'Газ план, тыс. м³', 'Газ факт, тыс. м³', 'Газ Δ, тыс. м³',
       'Счёт план, грн', 'Счёт факт, грн', 'Счёт Δ, грн',
       'Начислено газ план, грн', 'Начислено газ факт, грн', 'Начислено газ Δ, грн',
-      'ЗАПАС факт, грн', 'ЗАПАС факт нараст., грн'],
+      'ЗАПАС факт, грн', 'ЗАПАС факт нараст., грн',
+      'Застройщик: газ, грн', 'Застройщик: котельная, грн', 'Всего начислено с застройщиком (сверка с 1С), грн'],
     formats: ['text', 'text', 'money', 'money', 'money', 'num4', 'num4', 'num4',
-      'money', 'money', 'money', 'money', 'money', 'money', 'money', 'money'],
+      'money', 'money', 'money', 'money', 'money', 'money', 'money', 'money', 'money', 'money', 'money'],
     rows: rows
   };
 }
