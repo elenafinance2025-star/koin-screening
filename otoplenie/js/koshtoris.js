@@ -217,22 +217,22 @@ function koshtShownArticles(k) {
 }
 
 /**
- * Тариф котельной по месяцам (грн/м², с учётом доли ноября) с закрытыми месяцами: закрытый месяц остаётся с тарифом,
- * по которому начислен (closed[месяц]); остаток кошториса (смета − уже начисленное) делится на открытые месяцы.
- * Так непредвиденный расход, добавленный посреди сезона, ложится на оставшиеся месяцы. Без закрытых месяцев — как k.tariff.
+ * Тариф котельной по месяцам, грн/м²: затраты месяца по смете (с НДС) ÷ площадь — свет, вода, ремонты каждого месяца
+ * (ноябрь при 4,5 мес. в смете и так половинный). Закрытый месяц остаётся с тарифом, по которому начислен (closed[месяц]);
+ * если смету закрытого месяца потом поправили, разница переносится на первый открытый месяц — за сезон сходится со сметой.
  */
 function koshtMonthTariffs(k, closed) {
   closed = closed || {};
-  var shares = ENGINE_MONTHS.map(function (m, i) { return koshtMonthShare(i, k.months); });
-  if (!(k.area > 0)) return shares.map(function () { return 0; });
-  var done = 0, restShare = 0;
-  ENGINE_MONTHS.forEach(function (m, i) {
-    if (closed[m] !== undefined && closed[m] !== null && closed[m] !== '') done += engineNum(closed[m]) * k.area;
-    else restShare += shares[i];
-  });
-  var t = restShare > 0 ? engineRound(Math.max(0, k.season.gross - done) / k.area / restShare, 2) : 0;
+  if (!(k.area > 0)) return ENGINE_MONTHS.map(function () { return 0; });
+  var isClosed = function (m) { return closed[m] !== undefined && closed[m] !== null && closed[m] !== ''; };
+  var carry = 0;
+  ENGINE_MONTHS.forEach(function (m, i) { if (isClosed(m)) carry += engineNum(k.gross[i]) - engineNum(closed[m]) * k.area; });
+  var carried = false;
   return ENGINE_MONTHS.map(function (m, i) {
-    return closed[m] !== undefined && closed[m] !== null && closed[m] !== '' ? engineNum(closed[m]) : engineRound(t * shares[i], 2);
+    if (isClosed(m)) return engineNum(closed[m]);
+    var add = carried ? 0 : carry;
+    carried = true;
+    return engineRound(Math.max(0, engineNum(k.gross[i]) + add) / k.area, 2);
   });
 }
 

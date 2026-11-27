@@ -76,16 +76,23 @@ var okShown = !shown.some(function (a) { return a.key === 'routine' || a.key ===
   shown.filter(function (a) { return !a.group; }).map(function (a) { return a.num; }).join(' ') === '1.1 1.2 2.1 2.2 2.3 2.4';
 console.log((okShown ? 'OK   ' : 'FAIL ') + 'пустые «Регламентні» и «Пусконалагоджувальні» скрыты, номера подряд: ' + shown.filter(function (a) { return !a.group; }).map(function (a) { return a.num; }).join(' '));
 if (!okShown) failed++;
-// Закрытие месяцев котельной: ноябрь закрыт по 11,08, потом добавлен ремонт 60 000 → ложится на декабрь–март
+// Тариф котельной по месяцам = затраты месяца ÷ площадь; ноябрь закрыт, потом в декабрь добавлен ремонт 60 000 с НДС → растёт только декабрь
+var A5 = 25162.6;
 var mt0 = ctx.koshtMonthTariffs(k5, {});
-var okMt0 = mt0.every(function (x) { return x === k5.tariff; });
-var k5r = ctx.koshtCompute(sm2, map5, 25162.6, { service: [0, 50000, 0, 0, 0] });   // +50 000 без НДС = +60 000 с НДС
+var okMt0 = mt0.every(function (x, i) { return x === ctx.engineRound(k5.gross[i] / A5, 2); });
+var k5r = ctx.koshtCompute(sm2, map5, A5, { service: [0, 50000, 0, 0, 0] });   // +50 000 без НДС = +60 000 с НДС в декабре
 var mt1 = ctx.koshtMonthTariffs(k5r, { 'Ноябрь': mt0[0] });
-var charged = mt1.reduce(function (s, t) { return s + t * 25162.6; }, 0);
-var okMt = okMt0 && mt1[0] === mt0[0] && mt1[1] > mt0[1] && Math.abs(charged - k5r.season.gross) < 0.005 * 25162.6 * 4 + 0.01;
-console.log((okMt ? 'OK   ' : 'FAIL ') + 'закрытый ноябрь остаётся ' + mt1[0] + ', ремонт ложится на дек–мар: ' + mt1.slice(1).join(' / ') +
-  ' (было ' + mt0[1] + '); за сезон ' + charged.toFixed(0) + ' ≈ кошторис ' + k5r.season.gross.toFixed(0));
+var charged = mt1.reduce(function (s, t) { return s + t * A5; }, 0);
+var okMt = okMt0 && mt1[0] === mt0[0] && Math.abs(mt1[1] - mt0[1] - 60000 / A5) < 0.011 && mt1[2] === mt0[2] && Math.abs(charged - k5r.season.gross) < 0.005 * A5 * 5 + 0.01;
+console.log((okMt ? 'OK   ' : 'FAIL ') + 'тариф котельной по месяцам ' + mt0.join(' / ') + '; закрытый ноябрь ' + mt1[0] + ', ремонт в декабре → ' + mt1[1] +
+  '; за сезон ' + charged.toFixed(0) + ' ≈ смета ' + k5r.season.gross.toFixed(0));
 if (!okMt) failed++;
+// закрытый месяц потом поправили в смете (+12 000 с НДС в ноябре) → разница уходит в первый открытый месяц
+var k5n = ctx.koshtCompute(sm2, map5, A5, { service: [10000, 0, 0, 0, 0] });
+var mt2 = ctx.koshtMonthTariffs(k5n, { 'Ноябрь': mt0[0] });
+var okCarry = mt2[0] === mt0[0] && Math.abs(mt2[1] - mt0[1] - 12000 / A5) < 0.011;
+console.log((okCarry ? 'OK   ' : 'FAIL ') + 'правка закрытого ноября переносится на декабрь: ' + mt0[1] + ' → ' + mt2[1]);
+if (!okCarry) failed++;
 var oldMap = JSON.parse(JSON.stringify(maps));
 oldMap['Лимнос'].rows.passive = [[14, 5 / 6]];
 oldMap['Гавайи'].rows.passive = [[13, 5 / 6]];

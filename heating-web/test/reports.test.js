@@ -26,7 +26,7 @@ check('сверхлимит Лимноса: начислено за сезон =
   Math.abs(limOlCh - 650000) < 0.01 && Math.abs(lim[4][7] - (limOlCh - limOlBill)) < 0.01 && Math.abs(lim[4][7]) < 0.01 && Math.abs(lim[4][8]) < 0.01);
 check('сверхлимит: 9 колонок, плановых нет', ol.headers.length === 9 && ol.headers.join('|').indexOf('План') < 0);
 var acc = res.tables[1].rows[0];
-check('котельная Лимнос ноябрь план = тариф × 0,5 × 25 162,6 (' + acc[2].toFixed(2) + ')', Math.abs(acc[2] - kosht['Лимнос'].tariff * 0.5 * 25162.6) < 0.01);
+check('котельная Лимнос ноябрь план = затраты ноября по смете (' + acc[2].toFixed(2) + ')', Math.abs(acc[2] - ctx.engineRound(kosht['Лимнос'].gross[0] / kosht['Лимнос'].area, 2) * kosht['Лимнос'].area) < 0.01);
 var sub = ctx.repWithSubtotals(res.tables[1]);
 var limTot = sub.rows[sub.totalIdx[0]];
 var limRows = res.tables[1].rows.filter(function (r) { return r[1] === 'Лимнос'; });
@@ -79,7 +79,7 @@ var acD = resDev.tables[1], wD = resDev.workCalc.filter(function (r) { return r.
 var hD = acD.headers.indexOf('Застройщик: газ, грн'), rD = acD.rows.filter(function (r) { return r[1] === 'Лимнос'; });
 check('застройщик: газ = 249,3 × тариф без счётчика (' + rD[1][hD].toFixed(2) + ')', Math.abs(rD[1][hD] - 249.3 * wD[1].tNo) < 0.01 &&
   rD.every(function (r) { return r.length === acD.headers.length; }) && resDev.tables[1].rows.filter(function (r) { return r[1] === 'Атлант'; })[0][hD] === 0);
-check('застройщик: котельная = 249,3 × тариф кошториса (декабрь ' + rD[1][hD + 1].toFixed(2) + ')', Math.abs(rD[1][hD + 1] - 249.3 * kosht['Лимнос'].tariff) < 0.01);
+check('застройщик: котельная = 249,3 × тариф котельной декабря (' + rD[1][hD + 1].toFixed(2) + ')', Math.abs(rD[1][hD + 1] - 249.3 * ctx.engineRound(kosht['Лимнос'].gross[1] / kosht['Лимнос'].area, 2)) < 0.01);
 var resDev2 = ctx.repBuildAll({ plan: fx.rows, fact: fact, settings: ctx.engineDefaultSettings(), koshtPlan: kosht, koshtFact: kosht, devArea: { 'Лимнос': [249.3, 249.3, 180, 180, 0] } });
 var rD2 = resDev2.tables[1].rows.filter(function (r) { return r[1] === 'Лимнос'; });
 check('застройщик по месяцам: январь 180 м², март 0 (' + rD2[2][hD].toFixed(2) + ' / ' + rD2[4][hD] + ')', Math.abs(rD2[2][hD] - 180 * wD[2].tNo) < 0.01 && rD2[4][hD] === 0 && rD2[4][hD + 1] === 0);

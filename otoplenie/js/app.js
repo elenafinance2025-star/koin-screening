@@ -669,12 +669,18 @@
       ])
     ]);
     main.appendChild(info);
-    var sum = { title: 'Тарифы содержания котельной', headers: ['ЖК', 'Площадь, м²', 'Смета з ПДВ за сезон, грн', 'Тариф факт, грн/м²', 'Тариф план, грн/м²', 'Смета загружена'],
-      formats: ['text', 'money', 'money', 'tariff', 'tariff', 'text'],
+    var closedB = ctx.boilerClosed || {};
+    var sum = { title: 'Тарифы содержания котельной',
+      note: 'Тариф месяца = затраты месяца по смете с НДС ÷ площадь (свет, вода, ремонты — по факту месяца). 🔒 — месяц закрыт, тариф зафиксирован; ' +
+        'если смету закрытого месяца потом поправили, разница переходит на первый открытый месяц. План — средний за сезон: смета ÷ площадь ÷ число месяцев.',
+      headers: ['ЖК', 'Площадь, м²', 'Смета з ПДВ за сезон, грн', 'Тариф план (средний за сезон), грн/м²'].concat(ENGINE_MONTHS.map(function (m) { return m + ', грн/м²'; })).concat(['Смета загружена']),
+      formats: ['text', 'money', 'money', 'tariff', 'text', 'text', 'text', 'text', 'text', 'text'],
       rows: ZK_ORDER.map(function (zk) {
         var k = ctx.koshtFact[zk], p = ctx.koshtPlan[zk], sm = store('smeta_' + zk, null);
-        return [zk, k ? k.area : '', k ? k.season.gross : '', k ? k.tariff : '', p ? p.tariff : '',
-          sm ? new Date(sm.importedAt).toLocaleString('uk-UA') + ' · лист ' + sm.sheet : 'не загружена'];
+        var mt = k ? koshtMonthTariffs(k, closedB[zk]) : [];
+        return [zk, k ? k.area : '', k ? k.season.gross : '', p ? p.tariff : ''].concat(ENGINE_MONTHS.map(function (m, i) {
+          return k ? fmt(mt[i], 'tariff') + (closedB[zk] && closedB[zk][m] !== undefined ? ' 🔒' : '') : '';
+        })).concat([sm ? new Date(sm.importedAt).toLocaleString('uk-UA') + ' · лист ' + sm.sheet : 'не загружена']);
       }) };
     main.appendChild(tableEl(sum));
     // Период начисления по ЖК: 4,5 мес. (ноябрь 50 %) или 5 мес. (ноябрь полностью)
