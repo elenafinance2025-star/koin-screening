@@ -107,6 +107,7 @@
       planFixedAt: snap ? snap.fixedAt : '',
       boilerCosts: store('boilerCosts', {}),
       devArea: store('devArea', {}),
+      boilerClosed: store('boilerClosed', {}),
       gasTariffs: store('gasTariffs', gasDefaultTariffs()),
       gasPlanTariffs: snap && snap.gasTariffs ? snap.gasTariffs : null,
       gasPlanFixedAt: snap && snap.gasTariffs ? snap.fixedAt : ''
@@ -451,23 +452,31 @@
     var r = app.calc.workCalc.filter(function (x) { return x.zk === zk && x.month === month; })[0];
     if (!r || r.source !== 'факт') { toast('Закрыть можно только месяц с введённым фактом', true); return; }
     if (r.isError) { toast('В месяце ошибка: ' + r.status2, true); return; }
-    if (!confirm('Закрыть ' + zk + ' · ' + month + '? Тарифы месяца зафиксируются в журнале.')) return;
+    if (!confirm('Закрыть ' + zk + ' · ' + month + '? Тарифы месяца (газ и котельная) зафиксируются.')) return;
     var entries = (app.data.journal || []).filter(function (j) { return !(j.zk === zk && j.month === month); });
     entries.push({ zk: zk, month: month, price: r.price, tNo: r.tNo, tSpch: r.tSpch,
       charged: r.tNo * r.areaNo + r.tSpch * r.areaSpch, date: new Date().toISOString() });
     setStatus(zk, month, 'закрыт');
+    // тариф котельной месяца фиксируется: дальнейшие изменения кошториса лягут на открытые месяцы
+    var bc = JSON.parse(JSON.stringify(store('boilerClosed', {})));
+    bc[zk] = bc[zk] || {};
+    bc[zk][month] = repBoilerTariff(app.ctx.koshtFact, zk, ENGINE_MONTHS.indexOf(month), true);
     run('Закрываю месяц…', api('saveJournal', { entries: entries }).then(function () {
       return api('saveRows', { dataset: 'fact', rows: app.data.fact });
-    })).then(function () { app.data.journal = entries; recompute(); render(); toast('Месяц закрыт'); });
+    }).then(function () { return api('saveStore', { key: 'boilerClosed', value: bc }); }))
+      .then(function () { app.data.journal = entries; app.data.store.boilerClosed = bc; recompute(); render(); toast('Месяц закрыт'); });
   }
 
   function reopenMonth(zk, month) {
     if (!confirm('Открыть ' + zk + ' · ' + month + '? Тарифы будут пересчитаны.')) return;
     var entries = (app.data.journal || []).filter(function (j) { return !(j.zk === zk && j.month === month); });
     setStatus(zk, month, 'план');
+    var bc = JSON.parse(JSON.stringify(store('boilerClosed', {})));
+    if (bc[zk]) delete bc[zk][month];
     run('Открываю месяц…', api('saveJournal', { entries: entries }).then(function () {
       return api('saveRows', { dataset: 'fact', rows: app.data.fact });
-    })).then(function () { app.data.journal = entries; recompute(); render(); toast('Месяц открыт'); });
+    }).then(function () { return api('saveStore', { key: 'boilerClosed', value: bc }); }))
+      .then(function () { app.data.journal = entries; app.data.store.boilerClosed = bc; recompute(); render(); toast('Месяц открыт'); });
   }
 
   function setStatus(zk, month, status) {

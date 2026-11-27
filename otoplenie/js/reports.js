@@ -45,8 +45,17 @@ function repSortRows(rows) {
  * Все отчёты.
  * ctx: { plan, fact, settings, journal, closed, koshtPlan: {zk: koshtCompute}, koshtFact: {zk: koshtCompute} }
  */
+var REP_BOILER_CLOSED = {};   // { zk: { месяц: тариф котельной, грн/м² } } — закрытые месяцы (ctx.boilerClosed)
+
+/** Тариф котельной месяца, грн/м² (с долей ноября): факт — с учётом закрытых месяцев, план — по плановому кошторису. */
+function repBoilerTariff(kosht, zk, monthIdx, useClosed) {
+  if (!kosht || !kosht[zk]) return 0;
+  return koshtMonthTariffs(kosht[zk], useClosed ? REP_BOILER_CLOSED[zk] : null)[monthIdx] || 0;
+}
+
 function repBuildAll(ctx) {
   var S = ctx.settings;
+  REP_BOILER_CLOSED = ctx.boilerClosed || {};
   // Газ по сезонному лимиту (gas.js): план — счёт и сверхлимит из объёма; рабочие — прогноз от факта
   var useGas = ctx.gasTariffs && typeof gasApplyPlan === 'function';
   // план считается по ценам, зафиксированным вместе с планом (если фиксировали), рабочие — по текущим
@@ -115,7 +124,7 @@ function repResult(planCalc, workCalc, factIdx, koshtPlan, koshtFact, costs) {
     var p = planCalc.filter(function (r) { return r.zk === zk; });
     var isF = function (r) { return repHasFact(factIdx[repKey(r)]); };
     var wf = w.filter(isF);
-    var boiler = function (kosht, r) { return repKoshtTariff(kosht, zk) * koshtMonthShare(r.monthIdx, repKoshtMonths(kosht, zk)) * repKoshtArea(kosht, zk); };
+    var boiler = function (kosht, r, useClosed) { return repBoilerTariff(kosht, zk, r.monthIdx, useClosed) * repKoshtArea(kosht, zk); };
     var c = costs[zk] || {};
     var cp = repResultCostPlan(koshtPlan && koshtPlan[zk], c);
     var hasFact = repSet(c.factCost) || repSet(c.factAdmin) || repSet(c.factOper);
@@ -125,8 +134,8 @@ function repResult(planCalc, workCalc, factIdx, koshtPlan, koshtFact, costs) {
       accGasF: sum(w, function (r) { return r.charged; }),
       billP: sum(p, function (r) { return r.billReal; }), billD: sum(wf, function (r) { return r.billReal; }),
       billF: sum(w, function (r) { return r.billReal; }),
-      accBP: sum(p, function (r) { return boiler(koshtPlan, r); }), accBD: sum(wf, function (r) { return boiler(koshtFact, r); }),
-      accBF: sum(w, function (r) { return boiler(koshtFact, r); }),
+      accBP: sum(p, function (r) { return boiler(koshtPlan, r, false); }), accBD: sum(wf, function (r) { return boiler(koshtFact, r, true); }),
+      accBF: sum(w, function (r) { return boiler(koshtFact, r, true); }),
       costP: cp.value, costF: hasFact ? factCost : cp.value
     };
     var srcGas = wf.length === w.length ? 'факт за все месяцы' : wf.length ? 'факт ' + wf.length + ' мес. + план ' + (w.length - wf.length) + ' мес.' : 'нет факта — план';
@@ -177,7 +186,7 @@ function repTariffs(calc, koshtFact) {
       'Расчётно начислено (газ), грн', 'Расхождение, грн', 'Статус'],
     formats: ['text', 'text', 'text', 'text', 'money', 'tariff', 'tariff', 'tariff', 'tariff', 'money', 'money', 'text'],
     rows: calc.map(function (r) {
-      var kt = repKoshtTariff(koshtFact, r.zk) * koshtMonthShare(r.monthIdx, repKoshtMonths(koshtFact, r.zk));
+      var kt = repBoilerTariff(koshtFact, r.zk, r.monthIdx, true);
       return [r.month, r.receipt, r.zk, r.source || 'план', r.billReal, engineRound(kt, 2), r.price, r.tNo, r.tSpch,
         r.charged, r.diff, r.status2];
     })
@@ -199,14 +208,14 @@ function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea) 
     // Запас = начислено жильцам по газовым тарифам − счёт поставщика (плюс — собрано больше счёта, минус — меньше)
     var reserveFact = isFact ? w.charged - w.billReal : '';
     if (isFact) reserveAcc[w.zk] = (reserveAcc[w.zk] || 0) + reserveFact;
-    var boilerPlan = repKoshtTariff(koshtPlan, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtPlan, w.zk)) * repKoshtArea(koshtPlan, w.zk);
-    var boilerFact = repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)) * repKoshtArea(koshtFact, w.zk);
+    var boilerPlan = repBoilerTariff(koshtPlan, w.zk, w.monthIdx, false) * repKoshtArea(koshtPlan, w.zk);
+    var boilerFact = repBoilerTariff(koshtFact, w.zk, w.monthIdx, true) * repKoshtArea(koshtFact, w.zk);
     var f = function (v) { return isFact ? v : ''; };
     var d = function (a, b) { return isFact ? a - b : ''; };
     var dv = devArea[w.zk];
     var dev = Array.isArray(dv) ? engineNum(dv[w.monthIdx]) : engineNum(dv);
     var devGas = dev * engineNum(w.tNo);
-    var devBoiler = dev * engineRound(repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)), 2);
+    var devBoiler = dev * repBoilerTariff(koshtFact, w.zk, w.monthIdx, true);
     return [w.month, w.zk,
       boilerPlan, isFact ? boilerFact : '', d(boilerFact, boilerPlan),
       engineNum(p.gas), f(w.gas), d(w.gas, engineNum(p.gas)),
@@ -278,8 +287,8 @@ function repPlanFact(planIdx, workCalc, factIdx, koshtPlan, koshtFact) {
   workCalc.forEach(function (w) {
     var p = planIdx[repKey(w)] || {};
     var isFact = repHasFact(factIdx[repKey(w)]);
-    var boilerItems = [['Содержание котельной, грн/м²', repKoshtTariff(koshtPlan, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtPlan, w.zk)),
-      repKoshtTariff(koshtFact, w.zk) * koshtMonthShare(w.monthIdx, repKoshtMonths(koshtFact, w.zk)), 'tariff']];
+    var boilerItems = [['Содержание котельной, грн/м²', repBoilerTariff(koshtPlan, w.zk, w.monthIdx, false),
+      repBoilerTariff(koshtFact, w.zk, w.monthIdx, true), 'tariff']];
     items.map(function (it) { return [it[0], engineNum(p[it[1]]), engineNum(w[it[1]]), it[2]]; })
       .concat(boilerItems)
       .forEach(function (it) {

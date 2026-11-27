@@ -216,6 +216,26 @@ function koshtShownArticles(k) {
   });
 }
 
+/**
+ * Тариф котельной по месяцам (грн/м², с учётом доли ноября) с закрытыми месяцами: закрытый месяц остаётся с тарифом,
+ * по которому начислен (closed[месяц]); остаток кошториса (смета − уже начисленное) делится на открытые месяцы.
+ * Так непредвиденный расход, добавленный посреди сезона, ложится на оставшиеся месяцы. Без закрытых месяцев — как k.tariff.
+ */
+function koshtMonthTariffs(k, closed) {
+  closed = closed || {};
+  var shares = ENGINE_MONTHS.map(function (m, i) { return koshtMonthShare(i, k.months); });
+  if (!(k.area > 0)) return shares.map(function () { return 0; });
+  var done = 0, restShare = 0;
+  ENGINE_MONTHS.forEach(function (m, i) {
+    if (closed[m] !== undefined && closed[m] !== null && closed[m] !== '') done += engineNum(closed[m]) * k.area;
+    else restShare += shares[i];
+  });
+  var t = restShare > 0 ? engineRound(Math.max(0, k.season.gross - done) / k.area / restShare, 2) : 0;
+  return ENGINE_MONTHS.map(function (m, i) {
+    return closed[m] !== undefined && closed[m] !== null && closed[m] !== '' ? engineNum(closed[m]) : engineRound(t * shares[i], 2);
+  });
+}
+
 /** Подпись ноября для приказа и подсказок. */
 function koshtNovNote(months) {
   var share = koshtMonthShare(0, months);

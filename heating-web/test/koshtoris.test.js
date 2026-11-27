@@ -76,6 +76,16 @@ var okShown = !shown.some(function (a) { return a.key === 'routine' || a.key ===
   shown.filter(function (a) { return !a.group; }).map(function (a) { return a.num; }).join(' ') === '1.1 1.2 2.1 2.2 2.3 2.4';
 console.log((okShown ? 'OK   ' : 'FAIL ') + 'пустые «Регламентні» и «Пусконалагоджувальні» скрыты, номера подряд: ' + shown.filter(function (a) { return !a.group; }).map(function (a) { return a.num; }).join(' '));
 if (!okShown) failed++;
+// Закрытие месяцев котельной: ноябрь закрыт по 11,08, потом добавлен ремонт 60 000 → ложится на декабрь–март
+var mt0 = ctx.koshtMonthTariffs(k5, {});
+var okMt0 = mt0.every(function (x) { return x === k5.tariff; });
+var k5r = ctx.koshtCompute(sm2, map5, 25162.6, { service: [0, 50000, 0, 0, 0] });   // +50 000 без НДС = +60 000 с НДС
+var mt1 = ctx.koshtMonthTariffs(k5r, { 'Ноябрь': mt0[0] });
+var charged = mt1.reduce(function (s, t) { return s + t * 25162.6; }, 0);
+var okMt = okMt0 && mt1[0] === mt0[0] && mt1[1] > mt0[1] && Math.abs(charged - k5r.season.gross) < 0.005 * 25162.6 * 4 + 0.01;
+console.log((okMt ? 'OK   ' : 'FAIL ') + 'закрытый ноябрь остаётся ' + mt1[0] + ', ремонт ложится на дек–мар: ' + mt1.slice(1).join(' / ') +
+  ' (было ' + mt0[1] + '); за сезон ' + charged.toFixed(0) + ' ≈ кошторис ' + k5r.season.gross.toFixed(0));
+if (!okMt) failed++;
 var oldMap = JSON.parse(JSON.stringify(maps));
 oldMap['Лимнос'].rows.passive = [[14, 5 / 6]];
 oldMap['Гавайи'].rows.passive = [[13, 5 / 6]];
