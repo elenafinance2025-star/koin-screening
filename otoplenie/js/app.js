@@ -550,7 +550,6 @@
     var filtered = applyFilters(t, f);
     var shown = REP_SUBTOTAL_IDS.indexOf(id) >= 0 ? repWithSubtotals(filtered) : (id === 'planfact' ? repPlanFactTotals(filtered) :
       (id === 'result' ? repResultMarks(filtered) : filtered));
-    if (id === 'result') main.appendChild(boilerCostsCard());
     var active = Object.keys(f).filter(function (c) { return f[c]; }).length;
     main.appendChild(h('div', { class: 'bar' }, [
       h('span', { class: 'hint', text: 'Показано строк: ' + filtered.rows.length + ' из ' + t.rows.length +
@@ -575,6 +574,7 @@
       return h('th', {}, [inp]);
     }));
     main.appendChild(tableEl(shown, filterRow));
+    if (id === 'result') main.appendChild(boilerCostsCard());   // ввод расхода котельной — под результатом
     if (TABLE_LEGENDS[id]) {
       main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Что в колонках' }),
         h('dl', { class: 'legend' }, TABLE_LEGENDS[id].reduce(function (acc, x) {
