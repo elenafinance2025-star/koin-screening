@@ -72,7 +72,7 @@ function repBuildAll(ctx) {
     workCalc: workCalc,
     tables: [
       repTariffs(workCalc, ctx.koshtFact),
-      repAccrual(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact, ctx.devArea || {}),
+      repAccrual(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact, ctx.devArea || {}, ctx.devTariff || {}),
       repOverlimit(planIdx, workCalc, factIdx),
       repPlanFact(planIdx, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact),
       repDetails(workCalc),
@@ -195,11 +195,12 @@ function repTariffs(calc, koshtFact) {
 
 /** 2. Отчёт по начислению: содержание котельной и газ, план / факт / отклонение. */
 /**
- * devArea: { zk: [м² ноя…мар] } (или одно число на сезон) — площадь застройщика без теплосчётчиков, не участвующая в расчёте тарифов: в 1С ей начисляется
+ * devArea: { zk: [м² ноя…мар] } (или одно число на сезон) — площадь застройщика; devTariff: { zk: 'no' | 'spch' } — по какому тарифу ему начисляют; без теплосчётчиков, не участвующая в расчёте тарифов: в 1С ей начисляется
  * по тарифу без счётчика и тарифу котельной, в конце сезона начисление списывается. Колонки — для сверки с 1С.
  */
-function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea) {
+function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea, devTariff) {
   devArea = devArea || {};
+  devTariff = devTariff || {};
   var pIdx = repIndex(planCalc);
   var reserveAcc = {};
   var rows = workCalc.map(function (w) {
@@ -214,7 +215,7 @@ function repAccrual(planCalc, workCalc, factIdx, koshtPlan, koshtFact, devArea) 
     var d = function (a, b) { return isFact ? a - b : ''; };
     var dv = devArea[w.zk];
     var dev = Array.isArray(dv) ? engineNum(dv[w.monthIdx]) : engineNum(dv);
-    var devGas = dev * engineNum(w.tNo);
+    var devGas = dev * engineNum(devTariff[w.zk] === 'spch' ? w.tSpch : w.tNo);   // тариф застройщика: без счётчика (м²) или СПЧ
     var devBoiler = dev * repBoilerTariff(koshtFact, w.zk, w.monthIdx, true);
     return [w.month, w.zk,
       boilerPlan, isFact ? boilerFact : '', d(boilerFact, boilerPlan),

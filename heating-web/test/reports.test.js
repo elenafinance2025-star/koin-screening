@@ -86,6 +86,9 @@ check('застройщик по месяцам: январь 180 м², март
 var resBc = ctx.repBuildAll({ plan: fx.rows, fact: fact, settings: ctx.engineDefaultSettings(), koshtPlan: kosht, koshtFact: kosht, boilerClosed: { 'Лимнос': { 'Ноябрь': 3 } } });
 var tBc = resBc.tables[0].rows.filter(function (r) { return r[2] === 'Лимнос'; });
 check('котельная: закрытый ноябрь по 3,00, остаток кошториса — на дек–мар (' + tBc.map(function (r) { return r[5]; }).join(' / ') + ')', tBc[0][5] === 3 && tBc[1][5] > kosht['Лимнос'].tariff);
+var resSp = ctx.repBuildAll({ plan: fx.rows, fact: fact, settings: ctx.engineDefaultSettings(), koshtPlan: kosht, koshtFact: kosht, devArea: { 'Лимнос': 249.3 }, devTariff: { 'Лимнос': 'spch' } });
+var rSp = resSp.tables[1].rows.filter(function (r) { return r[1] === 'Лимнос'; });
+check('застройщик по тарифу СПЧ: 249,3 × тариф СПЧ (' + rSp[1][hD].toFixed(2) + ')', Math.abs(rSp[1][hD] - 249.3 * wD[1].tSpch) < 0.01);
 var marks = ctx.repResultMarks(rt);
 check('результат: строки «Результат…» выделены', marks.totalIdx.length === 3 * 5);
 check('кошторис-таблица: пустые статьи скрыты', ctx.repKoshtTable('Лимнос', kosht['Лимнос']).rows.length === ctx.koshtShownArticles(kosht['Лимнос']).length + 3 && ctx.koshtShownArticles(kosht['Лимнос']).length === 8);
