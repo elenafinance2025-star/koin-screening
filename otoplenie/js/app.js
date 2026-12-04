@@ -403,11 +403,11 @@
     main.appendChild(tableEl({
       title: 'Результат по ' + app.zk + ' (рабочие данные)',
       note: 'Справа — тарифы прошлого сезона 2025/26 для сравнения.',
-      headers: ['Месяц', 'Данные', 'Цена Гкал', 'Без сч., грн/м²', 'СПЧ, грн/м²', 'Котельная, грн/м²', 'Начислено газ, грн', 'Статус',
+      headers: ['Месяц', 'Данные', 'Цена Гкал', 'Без сч., грн/м²', 'СПЧ, грн/м²', 'Котельная, грн/м²', 'Статус',
         '25/26: Гкал', '25/26: без сч.', '25/26: СПЧ', '25/26: котельная'],
-      formats: ['text', 'text', 'tariff', 'tariff', 'tariff', 'tariff', 'money', 'text', 'tariff', 'tariff', 'tariff', 'tariff'],
+      formats: ['text', 'text', 'tariff', 'tariff', 'tariff', 'tariff', 'text', 'tariff', 'tariff', 'tariff', 'tariff'],
       rows: calc.map(function (r) {
-        return [r.month, r.source, r.price, r.tNo, r.tSpch, repBoilerTariff(app.ctx.koshtFact, app.zk, r.monthIdx, true), r.charged, r.status2,
+        return [r.month, r.source, r.price, r.tNo, r.tSpch, repBoilerTariff(app.ctx.koshtFact, app.zk, r.monthIdx, true), r.status2,
           pv(r.month, 'price'), pv(r.month, 'tNo'), pv(r.month, 'tSpch'), pv(r.month, 'boiler')];
       })
     }));
