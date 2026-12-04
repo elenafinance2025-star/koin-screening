@@ -418,9 +418,27 @@
       var inp = h('input', { class: 'num' + (v === '' || v === undefined || v === null ? '' : ' manual'), title: v === '' || v === undefined || v === null ? 'расчёт программы' : 'исправлено вручную', inputmode: 'decimal', 'aria-label': 'Досбор ' + m,
         value: v === '' || v === undefined || v === null ? String(engineRound(engineNum(info[m].overMonth), 4)).replace('.', ',') : String(v).replace('.', ',') });
       inp.dataset.auto = String(engineRound(engineNum(info[m].overMonth), 4));
+      inp.addEventListener('input', updateSums);
       inputs.push(inp);
       return h('td', {}, [inp]);
     })));
+    // Сумма досбора: тыс. м³ × (цена сверх лимита месяца − цена в лимите) — сколько начисляется сверх счёта поставщика в резерв
+    var pl = engineNum(t.priceLimit);
+    var sumCells = ENGINE_MONTHS.map(function () { return h('td', { class: 'n' }); });
+    var sumTotal = h('span');
+    var rowSum = h('tr', {}, [h('td', { class: 'lbl', text: 'Сумма досбора, грн' })].concat(sumCells));
+    function updateSums() {
+      var total = 0;
+      ENGINE_MONTHS.forEach(function (m, i) {
+        var po = engineNum(info[m].priceOver) || engineNum(t.priceOver);
+        var v = Math.max(0, engineNum(inputs[i].value));
+        var amt = v * (po - pl);
+        total += amt;
+        sumCells[i].textContent = fmt(amt, 'money');
+      });
+      sumTotal.textContent = 'Сумма досбора за сезон: ' + fmt(total, 'money') + ' грн (тыс. м³ × (цена сверх лимита − ' + fmt(pl, 'money') + ')). ';
+    }
+    updateSums();
     var last = info[ENGINE_MONTHS[ENGINE_MONTHS.length - 1]] || {};
     var seasonOver = Math.max(0, engineNum(last.cum) - engineNum(t.limit));
     var short = seasonOver - engineNum(last.collected);
@@ -432,7 +450,8 @@
       h('h3', { text: 'Досбор сверхлимита — ' + zk + ' (режим месячной доли лимита)' }),
       h('p', { class: 'hint', text: 'Досбор — сколько тыс. м³ месяца начисляется жильцам по цене сверх лимита. Программа считает его сама (превышение накопленной доли лимита). ' +
         'Можно исправить любую цифру и сохранить: тарифы месяца пересчитаются, недобранное перейдёт на следующие месяцы. Очистите поле — вернётся расчёт. Исправленные вручную поля выделены рамкой.' }),
-      h('div', { class: 'scroll' }, [h('table', { class: 'grid input' }, [h('thead', {}, [head]), h('tbody', {}, [rowShare, rowNeed, rowAuto, rowMan])])]),
+      h('div', { class: 'scroll' }, [h('table', { class: 'grid input' }, [h('thead', {}, [head]), h('tbody', {}, [rowShare, rowNeed, rowAuto, rowMan, rowSum])])]),
+      h('p', { class: 'hint' }, [sumTotal, 'Это начисляется жильцам сверх счёта поставщика и копится в резерве до месяцев, когда поставщик выставит сверхлимит.']),
       h('p', { class: short > 0.0005 ? 'hint warntext' : 'hint', text: note }),
       h('div', { class: 'bar' }, [
         h('button', { class: 'primary', text: 'Сохранить досбор · ' + zk, onclick: function () {
