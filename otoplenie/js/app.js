@@ -422,19 +422,22 @@
     var w = app.calc.workCalc.filter(function (r) { return r.zk === zk; });
     var info = {};
     w.forEach(function (r) { info[r.month] = r.gasInfo || {}; });
-    var inputs = [];
-    var head = h('tr', {}, [h('th', { text: '' })].concat(ENGINE_MONTHS.map(function (m) { return h('th', { class: 'n', text: m }); })));
+    var inputs = [], manTotal;
+    var head = h('tr', {}, [h('th', { text: '' })].concat(ENGINE_MONTHS.map(function (m) { return h('th', { class: 'n', text: m }); }))
+      .concat([h('th', { class: 'n', text: 'Итого за сезон' })]));
+    var tot = function (f) { return ENGINE_MONTHS.reduce(function (s, m) { return s + engineNum(info[m][f]); }, 0); };
+    var totCell = function (v, f) { return h('td', { class: 'n', style: 'font-weight:700', text: fmt(v, f) }); };
     var rowShare = h('tr', {}, [h('td', { class: 'lbl', text: 'Доля лимита, тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
       return h('td', { class: 'n', text: fmt(info[m].share, 'num4') });
-    })));
+    })).concat([totCell(tot('share'), 'num4')]));
     var src = {};
     w.forEach(function (r) { src[r.month] = r.source; });
     var rowNeed = h('tr', {}, [h('td', { class: 'lbl', text: 'Объём газа (факт / план), тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
       return h('td', { class: 'n', text: fmt(info[m].volume, 'num4') + (src[m] === 'факт' ? ' (факт)' : ' (план)') });
-    })));
+    })).concat([totCell(tot('volume'), 'num4')]));
     var rowAuto = h('tr', {}, [h('td', { class: 'lbl', text: 'Досбор по расчёту, тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
       return h('td', { class: 'n', text: fmt(info[m].overAuto, 'num4') });
-    })));
+    })).concat([totCell(tot('overAuto'), 'num4')]));
     var rowMan = h('tr', {}, [h('td', { class: 'lbl', text: 'Досбор к начислению, тыс. м³' })].concat(ENGINE_MONTHS.map(function (m, i) {
       var v = t.overManual[i];
       var inp = h('input', { class: 'num' + (v === '' || v === undefined || v === null ? '' : ' manual'), title: v === '' || v === undefined || v === null ? 'расчёт программы' : 'исправлено вручную', inputmode: 'decimal', 'aria-label': 'Досбор ' + m,
@@ -443,21 +446,25 @@
       inp.addEventListener('input', updateSums);
       inputs.push(inp);
       return h('td', {}, [inp]);
-    })));
+    })).concat([manTotal = totCell(0, 'num4')]));
     // Сумма досбора: тыс. м³ × (цена сверх лимита месяца − цена в лимите) — сколько начисляется сверх счёта поставщика в резерв
     var pl = engineNum(t.priceLimit);
     var sumCells = ENGINE_MONTHS.map(function () { return h('td', { class: 'n' }); });
     var sumTotal = h('span');
-    var rowSum = h('tr', {}, [h('td', { class: 'lbl', text: 'Сумма досбора, грн' })].concat(sumCells));
+    var sumTotalCell = totCell(0, 'money');
+    var rowSum = h('tr', {}, [h('td', { class: 'lbl', text: 'Сумма досбора, грн' })].concat(sumCells).concat([sumTotalCell]));
     function updateSums() {
-      var total = 0;
+      var total = 0, vol = 0;
       ENGINE_MONTHS.forEach(function (m, i) {
         var po = engineNum(info[m].priceOver) || engineNum(t.priceOver);
         var v = Math.max(0, engineNum(inputs[i].value));
         var amt = v * (po - pl);
         total += amt;
+        vol += v;
         sumCells[i].textContent = fmt(amt, 'money');
       });
+      manTotal.textContent = fmt(vol, 'num4');
+      sumTotalCell.textContent = fmt(total, 'money');
       sumTotal.textContent = 'Сумма досбора за сезон: ' + fmt(total, 'money') + ' грн (тыс. м³ × (цена сверх лимита − ' + fmt(pl, 'money') + ')). ';
     }
     updateSums();
