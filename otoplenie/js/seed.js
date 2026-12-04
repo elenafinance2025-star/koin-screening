@@ -75,10 +75,15 @@ var PREV_SEASON_FIELDS = [['price', 'Гкал, грн'], ['tNo', 'Без сч., 
 function seedPrevSeason() {
   var lm = { price: [1340.99, 1342.35, 1436.08, 1432.96, 1395.03], tNo: [18.97, 31.42, 39.53, 34.48, 20.56],
     tSpch: [4.54, 8.37, 15.73, 13.58, 7.58], boiler: [4.17, 8.82, 13.09, 12.97, 11.64] };
+  // Атлант: ноябрь отопления не было (котельная 0), декабрь–март
+  var at = { price: ['', 3309.15, 3260.88, 3146.64, 3044.40], tNo: ['', 33.80, 33.21, 30.66, 25.76],
+    tSpch: ['', 7.18, 11.56, 9.63, 5.72], boiler: [0, 15.04, 17.07, 16.88, 14.60] };
   var out = {};
-  out['Лимнос'] = {};
-  ENGINE_MONTHS.forEach(function (m, i) {
-    out['Лимнос'][m] = { price: lm.price[i], tNo: lm.tNo[i], tSpch: lm.tSpch[i], boiler: lm.boiler[i] };
+  [['Лимнос', lm], ['Атлант', at]].forEach(function (x) {
+    out[x[0]] = {};
+    ENGINE_MONTHS.forEach(function (m, i) {
+      out[x[0]][m] = { price: x[1].price[i], tNo: x[1].tNo[i], tSpch: x[1].tSpch[i], boiler: x[1].boiler[i] };
+    });
   });
   return out;
 }

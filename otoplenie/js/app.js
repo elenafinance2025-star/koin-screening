@@ -83,6 +83,17 @@
   // ---------- Данные и расчёт ----------
   function store(key, def) { var s = app.data && app.data.store; return s && s[key] !== undefined ? s[key] : def; }
 
+  /** Тарифы прошлого сезона: сохранённые, а для ЖК, по которым ничего не сохранено, — встроенные (seedPrevSeason). */
+  function mergePrevSeason(saved, seed) {
+    var out = JSON.parse(JSON.stringify(seed));
+    Object.keys(saved || {}).forEach(function (zk) {
+      var z = saved[zk] || {};
+      var filled = Object.keys(z).some(function (m) { return Object.keys(z[m] || {}).some(function (f) { return z[m][f] !== '' && z[m][f] !== null && z[m][f] !== undefined; }); });
+      if (filled) out[zk] = z;
+    });
+    return out;
+  }
+
   function buildCtx() {
     var settings = store('engine', engineDefaultSettings());
     var mapping = store('mapping', koshtDefaultMapping());
@@ -107,7 +118,7 @@
       planFixedAt: snap ? snap.fixedAt : '',
       boilerCosts: store('boilerCosts', {}),
       devArea: store('devArea', {}),
-      prevSeason: store('prevSeason', seedPrevSeason()),
+      prevSeason: mergePrevSeason(store('prevSeason', {}), seedPrevSeason()),
       devTariff: store('devTariff', {}),
       boilerClosed: store('boilerClosed', {}),
       gasTariffs: store('gasTariffs', gasDefaultTariffs()),
