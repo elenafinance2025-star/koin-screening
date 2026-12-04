@@ -107,6 +107,7 @@
       planFixedAt: snap ? snap.fixedAt : '',
       boilerCosts: store('boilerCosts', {}),
       devArea: store('devArea', {}),
+      prevSeason: store('prevSeason', seedPrevSeason()),
       devTariff: store('devTariff', {}),
       boilerClosed: store('boilerClosed', {}),
       gasTariffs: store('gasTariffs', gasDefaultTariffs()),
@@ -386,10 +387,18 @@
     }
     // мини-итог по ЖК
     var calc = app.calc.workCalc.filter(function (r) { return r.zk === app.zk; });
+    var prev = (app.ctx.prevSeason || {})[app.zk] || {};
+    var pv = function (m, f) { var x = prev[m] && prev[m][f]; return x === undefined || x === null || x === '' ? '' : engineNum(x); };
     main.appendChild(tableEl({
-      title: 'Результат по ' + app.zk + ' (рабочие данные)', headers: ['Месяц', 'Данные', 'Цена Гкал', 'Без сч., грн/м²', 'СПЧ, грн/м²', 'Начислено газ, грн', 'Статус'],
-      formats: ['text', 'text', 'tariff', 'tariff', 'tariff', 'money', 'text'],
-      rows: calc.map(function (r) { return [r.month, r.source, r.price, r.tNo, r.tSpch, r.charged, r.status2]; })
+      title: 'Результат по ' + app.zk + ' (рабочие данные)',
+      note: 'Справа — тарифы прошлого сезона 2025/26 для сравнения («Настройки → Тарифы прошлого сезона»).',
+      headers: ['Месяц', 'Данные', 'Цена Гкал', 'Без сч., грн/м²', 'СПЧ, грн/м²', 'Котельная, грн/м²', 'Начислено газ, грн', 'Статус',
+        '25/26: Гкал', '25/26: без сч.', '25/26: СПЧ', '25/26: котельная'],
+      formats: ['text', 'text', 'tariff', 'tariff', 'tariff', 'tariff', 'money', 'text', 'tariff', 'tariff', 'tariff', 'tariff'],
+      rows: calc.map(function (r) {
+        return [r.month, r.source, r.price, r.tNo, r.tSpch, repBoilerTariff(app.ctx.koshtFact, app.zk, r.monthIdx, true), r.charged, r.status2,
+          pv(r.month, 'price'), pv(r.month, 'tNo'), pv(r.month, 'tSpch'), pv(r.month, 'boiler')];
+      })
     }));
   }
 
@@ -957,6 +966,27 @@
       h('button', { class: 'primary', text: 'Сохранить площадь застройщика', onclick: function () {
         run('Сохраняю…', api('saveStore', { key: 'devTariff', value: DT })).then(function () { app.data.store.devTariff = DT; saveStore('devArea', DA); });
       } })]));
+
+    // Тарифы прошлого сезона для сравнения
+    var PS = JSON.parse(JSON.stringify(app.ctx.prevSeason || {}));
+    var psBox = h('div');
+    ZK_ORDER.forEach(function (zk) {
+      var z = PS[zk] = PS[zk] || {};
+      var head = h('tr', {}, [h('th', { text: zk })].concat(ENGINE_MONTHS.map(function (m) { return h('th', { class: 'n', text: m }); })));
+      var body = h('tbody', {}, PREV_SEASON_FIELDS.map(function (f) {
+        return h('tr', {}, [h('td', { class: 'lbl', text: f[1] })].concat(ENGINE_MONTHS.map(function (m) {
+          var c = z[m] = z[m] || {};
+          var v = c[f[0]];
+          return h('td', {}, [h('input', { class: 'num', inputmode: 'decimal', 'aria-label': '25/26 ' + zk + ' ' + m + ' ' + f[1],
+            value: v === undefined || v === null || v === '' ? '' : String(v).replace('.', ','),
+            onchange: function (e) { var t = e.target.value.trim(); c[f[0]] = t === '' ? '' : engineNum(t); } })]);
+        })));
+      }));
+      psBox.appendChild(h('div', { class: 'scroll' }, [h('table', { class: 'grid input' }, [h('thead', {}, [head]), body])]));
+    });
+    main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Тарифы прошлого сезона (2025/26) для сравнения' }),
+      h('p', { class: 'hint', text: 'Показываются на «Вводе» справа в таблице «Результат по ЖК». На расчёт не влияют.' }), psBox,
+      h('button', { class: 'primary', text: 'Сохранить тарифы прошлого сезона', onclick: function () { saveStore('prevSeason', PS); } })]));
 
     // Реквизиты
     var R = JSON.parse(JSON.stringify(app.ctx.requisites));

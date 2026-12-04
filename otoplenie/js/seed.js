@@ -69,3 +69,16 @@ function seedRequisites() {
  * и хранится в Google-таблице данных: репозиторий публичный, ID файлов в код не кладём.
  */
 var DEFAULT_SOURCE_FILE_ID = '';
+
+/** Тарифы прошлого сезона 2025/26 для сравнения (грн: Гкал; грн/м²: без счётчика, СПЧ, котельная). Правятся в «Настройках». */
+var PREV_SEASON_FIELDS = [['price', 'Гкал, грн'], ['tNo', 'Без сч., грн/м²'], ['tSpch', 'СПЧ, грн/м²'], ['boiler', 'Котельная, грн/м²']];
+function seedPrevSeason() {
+  var lm = { price: [1340.99, 1342.35, 1436.08, 1432.96, 1395.03], tNo: [18.97, 31.42, 39.53, 34.48, 20.56],
+    tSpch: [4.54, 8.37, 15.73, 13.58, 7.58], boiler: [4.17, 8.82, 13.09, 12.97, 11.64] };
+  var out = {};
+  out['Лимнос'] = {};
+  ENGINE_MONTHS.forEach(function (m, i) {
+    out['Лимнос'][m] = { price: lm.price[i], tNo: lm.tNo[i], tSpch: lm.tSpch[i], boiler: lm.boiler[i] };
+  });
+  return out;
+}
