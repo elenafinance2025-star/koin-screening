@@ -407,8 +407,10 @@
     var rowShare = h('tr', {}, [h('td', { class: 'lbl', text: 'Доля лимита, тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
       return h('td', { class: 'n', text: fmt(info[m].share, 'num4') });
     })));
-    var rowNeed = h('tr', {}, [h('td', { class: 'lbl', text: 'Превышение доли нарастающим, тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
-      return h('td', { class: 'n', text: fmt(info[m].need, 'num4') });
+    var src = {};
+    w.forEach(function (r) { src[r.month] = r.source; });
+    var rowNeed = h('tr', {}, [h('td', { class: 'lbl', text: 'Объём газа (факт / план), тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
+      return h('td', { class: 'n', text: fmt(info[m].volume, 'num4') + (src[m] === 'факт' ? ' (факт)' : ' (план)') });
     })));
     var rowAuto = h('tr', {}, [h('td', { class: 'lbl', text: 'Досбор по расчёту, тыс. м³' })].concat(ENGINE_MONTHS.map(function (m) {
       return h('td', { class: 'n', text: fmt(info[m].overAuto, 'num4') });
