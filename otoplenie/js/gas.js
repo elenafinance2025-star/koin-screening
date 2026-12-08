@@ -140,6 +140,27 @@ function gasToVirtual(r, s, t) {
  * Режим «в ноль по счёту месяца» (limitRule = 'bill'): сверхлимит и прочие суммы не размазываются по сезону —
  * каждый месяц жильцам начисляется ровно счёт этого месяца. Работает и для газа, и для покупного тепла.
  */
+/**
+ * Запас (t.reserve[i], грн): часть введённого в «Факт» счёта, которая не является счётом поставщика,
+ * а начисляется жильцам вперёд (Гавайи: квартирные показания за более длинный период, чем счёт).
+ * Начисление жильцам считается от введённой суммы; счёт поставщика (billReal) = введённое − запас,
+ * поэтому запас виден в «Результате» и «Начислении → ЗАПАС».
+ */
+function gasApplyReserve(rows, tariffs) {
+  return rows.map(function (r) {
+    var t = (tariffs || {})[r.zk];
+    var i = ENGINE_MONTHS.indexOf(r.month);
+    var res = t && t.reserve && i >= 0 && r.source === 'факт' ? engineNum(t.reserve[i]) : 0;
+    if (!res) return r;
+    var c = gasCopy(r);
+    if (c.billReal === undefined) c.billReal = engineNum(c.bill);
+    if (c.olReal === undefined) c.olReal = engineNum(c.ol);
+    c.billReal = engineRound(c.billReal - res, 2);
+    c.reserve = res;
+    return c;
+  });
+}
+
 function gasApplyBillRule(rows, tariffs) {
   return rows.map(function (r) {
     var t = (tariffs || {})[r.zk];

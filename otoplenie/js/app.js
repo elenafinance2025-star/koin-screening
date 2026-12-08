@@ -265,9 +265,13 @@
     var gt = (app.dataset === 'plan' && app.ctx.gasPlanTariffs ? app.ctx.gasPlanTariffs : app.ctx.gasTariffs)[app.zk];
     var gasOn = gasApplies(gt);
     var autoPlan = gasOn && app.dataset === 'plan'; // в плане счёт и сверхлимит считаются из объёма
+    // «в т.ч. запас» — только в факте; хранится в gasTariffs[zk].reserve
+    var withRes = app.dataset === 'fact';
+    var resArr = ((app.ctx.gasTariffs[app.zk] || {}).reserve || ['', '', '', '', '']).slice();
     var thead = h('tr', {}, [h('th', { text: 'Месяц' })].concat(INPUT_COLS.map(function (c) {
-      return h('th', { text: c[1] + (autoPlan && (c[0] === 'bill' || c[0] === 'ol') ? ' (расчёт)' : '') });
-    }))
+      var th = h('th', { text: c[1] + (autoPlan && (c[0] === 'bill' || c[0] === 'ol') ? ' (расчёт)' : '') });
+      return withRes && c[0] === 'ol' ? [th, h('th', { text: 'в т.ч. запас, грн', title: 'Часть суммы «Счёт поставщика», начисленная жильцам вперёд (не из счёта поставщика). В «Результате» видна как плюс.' })] : th;
+    }).reduce(function (a, x) { return a.concat(x); }, []))
       .concat([h('th', { text: 'Со счётчиками, м²' }), gasOn ? h('th', { text: app.dataset === 'plan' ? 'Лимит: льгота / сверх, тыс. м³' : 'По объёму и ценам' }) : null,
         h('th', { text: 'Примечание' }), h('th', { text: 'Статус' })]));
     var tbody = h('tbody');
@@ -281,6 +285,11 @@
         tr.appendChild(h('td', {}, [h('input', { class: 'num' + (auto ? ' auto' : ''), 'data-f': c[0], value: r[c[0]] === '' || r[c[0]] === undefined ? '' : String(r[c[0]]).replace('.', ','),
           disabled: closedRow || auto ? 'disabled' : null, title: auto ? 'Считается из объёма газа и цен ЖК (Настройки → Газ и лимиты)' : null,
           inputmode: 'decimal', oninput: updateMeterArea })]));
+        if (withRes && c[0] === 'ol') {
+          var rv = resArr[ENGINE_MONTHS.indexOf(m)];
+          tr.appendChild(h('td', {}, [h('input', { class: 'num', 'data-f': 'reserve', value: rv ? String(rv).replace('.', ',') : '',
+            disabled: closedRow ? 'disabled' : null, inputmode: 'decimal', placeholder: '—', oninput: updateMeterArea })]));
+        }
       });
       tr.appendChild(h('td', { class: 'calc', 'data-meter': '1' }));
       if (gasOn) tr.appendChild(h('td', { class: 'calc', 'data-limit': '1' }));
@@ -299,8 +308,9 @@
     var tfootRow = h('tr', { class: 'total' }, [h('td', { class: 'lbl', text: 'Итого' })].concat(INPUT_COLS.map(function (c) {
       var td = h('td', { class: 'n' });
       if (TOTAL_COLS.indexOf(c[0]) >= 0) totalCells[c[0]] = td;
+      if (withRes && c[0] === 'ol') { totalCells.reserve = h('td', { class: 'n' }); return [td, totalCells.reserve]; }
       return td;
-    })).concat([h('td'), gasOn ? h('td') : null, h('td'), h('td')]));
+    }).reduce(function (a, x) { return a.concat(x); }, [])).concat([h('td'), gasOn ? h('td') : null, h('td'), h('td')]));
     var table = h('table', { class: 'grid input' }, [h('thead', {}, [thead]), tbody, h('tfoot', {}, [tfootRow])]);
     main.appendChild(h('div', { class: 'scroll' }, [table]));
     var limitInfo = gasOn ? h('p', { class: 'hint' }) : null;
@@ -354,6 +364,8 @@
       });
       totalCells.bill.textContent = fmt(sums.bill, 'money');
       totalCells.ol.textContent = fmt(sums.ol, 'money');
+      if (totalCells.reserve) totalCells.reserve.textContent = fmt(Array.prototype.reduce.call(tbody.children, function (s2, tr) {
+        return s2 + engineNum($('input[data-f="reserve"]', tr).value); }, 0), 'money');
       totalCells.gas.textContent = fmt(sums.gas, 'num4');
       totalCells.gkalHouse.textContent = fmt(sums.gkalHouse, 'num3');
     }
@@ -372,7 +384,22 @@
           });
           row.note = $('input[data-f="note"]', tr).value;
         });
-        run('Сохраняю…', api('saveRows', { dataset: app.dataset, rows: list })).then(function () {
+        var p = api('saveRows', { dataset: app.dataset, rows: list });
+        if (withRes) {
+          var newRes = Array.prototype.map.call(tbody.children, function (tr, i) {
+            var inp = $('input[data-f="reserve"]', tr);
+            if (inp.disabled) return resArr[i] === undefined ? '' : resArr[i];
+            var v = inp.value.trim(); return v === '' ? '' : engineNum(v);
+          });
+          if (JSON.stringify(newRes) !== JSON.stringify(resArr)) {
+            var G2 = JSON.parse(JSON.stringify(app.ctx.gasTariffs));
+            G2[app.zk] = G2[app.zk] || {};
+            G2[app.zk].reserve = newRes;
+            // последовательно: сначала строки, потом хранилище
+            p = p.then(function () { return api('saveStore', { key: 'gasTariffs', value: G2 }); }).then(function (x) { app.data.store.gasTariffs = G2; return x; });
+          }
+        }
+        run('Сохраняю…', p).then(function () {
           recompute(); render(); toast('Сохранено');
         });
       } }),

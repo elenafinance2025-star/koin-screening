@@ -63,7 +63,7 @@ function repBuildAll(ctx) {
   var plan = useGas ? gasApplyBillRule(planGas, ctx.gasPlanTariffs || ctx.gasTariffs) : planGas;
   var planCalc = repSortRows(engineCompute(plan, S, {}, {}));
   var work = repMerge(planGas, ctx.fact);
-  if (useGas) work = gasApplyBillRule(gasApplyWork(work, ctx.gasTariffs), ctx.gasTariffs);
+  if (useGas) work = gasApplyReserve(gasApplyBillRule(gasApplyWork(work, ctx.gasTariffs), ctx.gasTariffs), ctx.gasTariffs);
   var workCalc = repSortRows(engineCompute(work, S, ctx.journal || {}, ctx.closed || {}));
   var factIdx = repIndex(ctx.fact || []);
   var planIdx = repIndex(planCalc);
