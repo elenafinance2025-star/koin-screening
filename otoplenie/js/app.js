@@ -265,13 +265,9 @@
     var gt = (app.dataset === 'plan' && app.ctx.gasPlanTariffs ? app.ctx.gasPlanTariffs : app.ctx.gasTariffs)[app.zk];
     var gasOn = gasApplies(gt);
     var autoPlan = gasOn && app.dataset === 'plan'; // в плане счёт и сверхлимит считаются из объёма
-    // «в т.ч. запас» — только в факте; хранится в gasTariffs[zk].reserve
-    var withRes = app.dataset === 'fact';
-    var resArr = ((app.ctx.gasTariffs[app.zk] || {}).reserve || ['', '', '', '', '']).slice();
     var thead = h('tr', {}, [h('th', { text: 'Месяц' })].concat(INPUT_COLS.map(function (c) {
-      var th = h('th', { text: c[1] + (autoPlan && (c[0] === 'bill' || c[0] === 'ol') ? ' (расчёт)' : '') });
-      return withRes && c[0] === 'ol' ? [th, h('th', { text: 'в т.ч. запас, грн', title: 'Часть суммы «Счёт поставщика», начисленная жильцам вперёд (не из счёта поставщика). В «Результате» видна как плюс.' })] : th;
-    }).reduce(function (a, x) { return a.concat(x); }, []))
+      return h('th', { text: c[1] + (autoPlan && (c[0] === 'bill' || c[0] === 'ol') ? ' (расчёт)' : '') });
+    }))
       .concat([h('th', { text: 'Со счётчиками, м²' }), gasOn ? h('th', { text: app.dataset === 'plan' ? 'Лимит: льгота / сверх, тыс. м³' : 'По объёму и ценам' }) : null,
         h('th', { text: 'Примечание' }), h('th', { text: 'Статус' })]));
     var tbody = h('tbody');
@@ -285,11 +281,6 @@
         tr.appendChild(h('td', {}, [h('input', { class: 'num' + (auto ? ' auto' : ''), 'data-f': c[0], value: r[c[0]] === '' || r[c[0]] === undefined ? '' : String(r[c[0]]).replace('.', ','),
           disabled: closedRow || auto ? 'disabled' : null, title: auto ? 'Считается из объёма газа и цен ЖК (Настройки → Газ и лимиты)' : null,
           inputmode: 'decimal', oninput: updateMeterArea })]));
-        if (withRes && c[0] === 'ol') {
-          var rv = resArr[ENGINE_MONTHS.indexOf(m)];
-          tr.appendChild(h('td', {}, [h('input', { class: 'num', 'data-f': 'reserve', value: rv ? String(rv).replace('.', ',') : '',
-            disabled: closedRow ? 'disabled' : null, inputmode: 'decimal', placeholder: '—', oninput: updateMeterArea })]));
-        }
       });
       tr.appendChild(h('td', { class: 'calc', 'data-meter': '1' }));
       if (gasOn) tr.appendChild(h('td', { class: 'calc', 'data-limit': '1' }));
@@ -308,9 +299,8 @@
     var tfootRow = h('tr', { class: 'total' }, [h('td', { class: 'lbl', text: 'Итого' })].concat(INPUT_COLS.map(function (c) {
       var td = h('td', { class: 'n' });
       if (TOTAL_COLS.indexOf(c[0]) >= 0) totalCells[c[0]] = td;
-      if (withRes && c[0] === 'ol') { totalCells.reserve = h('td', { class: 'n' }); return [td, totalCells.reserve]; }
       return td;
-    }).reduce(function (a, x) { return a.concat(x); }, [])).concat([h('td'), gasOn ? h('td') : null, h('td'), h('td')]));
+    })).concat([h('td'), gasOn ? h('td') : null, h('td'), h('td')]));
     var table = h('table', { class: 'grid input' }, [h('thead', {}, [thead]), tbody, h('tfoot', {}, [tfootRow])]);
     main.appendChild(h('div', { class: 'scroll' }, [table]));
     var limitInfo = gasOn ? h('p', { class: 'hint' }) : null;
@@ -364,8 +354,6 @@
       });
       totalCells.bill.textContent = fmt(sums.bill, 'money');
       totalCells.ol.textContent = fmt(sums.ol, 'money');
-      if (totalCells.reserve) totalCells.reserve.textContent = fmt(Array.prototype.reduce.call(tbody.children, function (s2, tr) {
-        return s2 + engineNum($('input[data-f="reserve"]', tr).value); }, 0), 'money');
       totalCells.gas.textContent = fmt(sums.gas, 'num4');
       totalCells.gkalHouse.textContent = fmt(sums.gkalHouse, 'num3');
     }
@@ -384,28 +372,14 @@
           });
           row.note = $('input[data-f="note"]', tr).value;
         });
-        var p = api('saveRows', { dataset: app.dataset, rows: list });
-        if (withRes) {
-          var newRes = Array.prototype.map.call(tbody.children, function (tr, i) {
-            var inp = $('input[data-f="reserve"]', tr);
-            if (inp.disabled) return resArr[i] === undefined ? '' : resArr[i];
-            var v = inp.value.trim(); return v === '' ? '' : engineNum(v);
-          });
-          if (JSON.stringify(newRes) !== JSON.stringify(resArr)) {
-            var G2 = JSON.parse(JSON.stringify(app.ctx.gasTariffs));
-            G2[app.zk] = G2[app.zk] || {};
-            G2[app.zk].reserve = newRes;
-            // последовательно: сначала строки, потом хранилище
-            p = p.then(function () { return api('saveStore', { key: 'gasTariffs', value: G2 }); }).then(function (x) { app.data.store.gasTariffs = G2; return x; });
-          }
-        }
-        run('Сохраняю…', p).then(function () {
+        run('Сохраняю…', api('saveRows', { dataset: app.dataset, rows: list })).then(function () {
           recompute(); render(); toast('Сохранено');
         });
       } }),
       h('span', { class: 'hint', text: 'Газ — в тыс. м³, как в счетах Одесагаза. «Со счётчиками» = итого − СПЧ − без счётчиков.' })
     ]));
     if (gasMonthRule(app.ctx.gasTariffs[app.zk])) main.appendChild(overManualCard());
+    if (app.dataset === 'fact' && (app.ctx.gasTariffs[app.zk] || {}).mode === 'heat') main.appendChild(heatChargeCard());
     var bk = store('planBackupManual', null);
     // Сравнение с прежним (ручным) планом пока скрыто; копия плана хранится (planBackupManual)
     if (SHOW_PLAN_BACKUP_COMPARE && autoPlan && bk) {
@@ -441,6 +415,80 @@
   }
 
   // Режим месячной доли: досбор сверхлимита по месяцам — расчёт программы, можно исправить и сохранить
+  // Покупное тепло: Гкал к начислению (по периоду показаний) против Гкал по счёту — запас начисляется вперёд
+  function heatChargeCard() {
+    var zk = app.zk;
+    var G = JSON.parse(JSON.stringify(app.ctx.gasTariffs));
+    var t = G[zk];
+    t.heatHouse = (t.heatHouse || ['', '', '', '', '']).slice();
+    t.heatCharge = (t.heatCharge || ['', '', '', '', '']).slice();
+    var facts = {};
+    app.data.fact.forEach(function (r) { if (r.zk === zk) facts[r.month] = r; });
+    var empty = function (v) { return v === '' || v === undefined || v === null; };
+    var num = function (v) { return empty(v) ? '' : String(v).replace('.', ','); };
+    var houseIn = [], chargeIn = [];
+    var head = h('tr', {}, [h('th', { text: '' })].concat(ENGINE_MONTHS.map(function (m) { return h('th', { class: 'n', text: m }); }))
+      .concat([h('th', { class: 'n', text: 'Итого за сезон' })]));
+    var cells = function () { return ENGINE_MONTHS.map(function () { return h('td', { class: 'n' }); }); };
+    var totCell = function () { return h('td', { class: 'n', style: 'font-weight:700' }); };
+    var cBill = cells(), cPrice = cells(), cRes = cells(), cCum = cells();
+    var tBill = totCell(), tHouse = totCell(), tCharge = totCell(), tRes = totCell();
+    var rowInput = function (arr, list, label, isCharge) {
+      return ENGINE_MONTHS.map(function (m, i) {
+        var f = facts[m] || {};
+        var closed = f.status === 'закрыт';
+        var v = arr[i];
+        var inp = h('input', { class: 'num' + (isCharge && !empty(v) ? ' manual' : ''), inputmode: 'decimal', 'aria-label': label + ' ' + m,
+          placeholder: isCharge ? (engineNum(f.gkalHouse) ? String(f.gkalHouse).replace('.', ',') : '—') : '—',
+          title: isCharge ? (empty(v) ? 'пусто — по счёту, без запаса' : 'исправлено вручную') : null,
+          value: num(v), disabled: closed ? 'disabled' : null });
+        inp.addEventListener('input', function () { if (isCharge) inp.classList.toggle('manual', inp.value.trim() !== ''); update(); });
+        list.push(inp);
+        return h('td', {}, [inp]);
+      });
+    };
+    var rows = [
+      h('tr', {}, [h('td', { class: 'lbl', text: 'Гкал по счёту Тепломережи' })].concat(cBill).concat([tBill])),
+      h('tr', {}, [h('td', { class: 'lbl', text: 'Гкал домовые (за период показаний)' })].concat(rowInput(t.heatHouse, houseIn, 'Гкал домовые', false)).concat([tHouse])),
+      h('tr', {}, [h('td', { class: 'lbl', text: 'Гкал к начислению' })].concat(rowInput(t.heatCharge, chargeIn, 'Гкал к начислению', true)).concat([tCharge])),
+      h('tr', {}, [h('td', { class: 'lbl', text: 'Цена 1 Гкал по счёту, грн' })].concat(cPrice).concat([h('td')])),
+      h('tr', {}, [h('td', { class: 'lbl', text: 'Запас месяца, грн' })].concat(cRes).concat([tRes])),
+      h('tr', {}, [h('td', { class: 'lbl', text: 'Запас нарастающим, грн' })].concat(cCum).concat([h('td')]))
+    ];
+    function update() {
+      var sb = 0, sh = 0, sc = 0, sr = 0;
+      ENGINE_MONTHS.forEach(function (m, i) {
+        var f = facts[m] || {};
+        var tt = { heatCharge: chargeIn.map(function (x) { return x.value.trim() === '' ? '' : engineNum(x.value); }) };
+        var info = gasHeatInfo(tt, f, i);
+        var hv = houseIn[i].value.trim();
+        cBill[i].textContent = info.gBill ? fmt(info.gBill, 'num3') : '';
+        cPrice[i].textContent = info.price ? fmt(info.price, 'money') : '';
+        cRes[i].textContent = info.gBill ? fmt(info.reserve, 'money') : '';
+        cRes[i].className = 'n' + (info.reserve < 0 ? ' neg' : '');
+        sb += info.gBill; sh += hv === '' ? 0 : engineNum(hv); sc += info.gBill ? info.charge : 0; sr += info.reserve;
+        cCum[i].textContent = info.gBill ? fmt(sr, 'money') : '';
+      });
+      tBill.textContent = fmt(sb, 'num3'); tHouse.textContent = fmt(sh, 'num3'); tCharge.textContent = fmt(sc, 'num3'); tRes.textContent = fmt(sr, 'money');
+    }
+    update();
+    return h('section', { class: 'card' }, [
+      h('h3', { text: 'Гкал к начислению — ' + zk }),
+      h('p', { class: 'hint', text: 'Квартирные и домовые показания снимаются позже конца периода счёта Тепломережи. «Гкал к начислению» — сколько Гкал начислить жильцам в месяце ' +
+        '(например, по домовым или между счётом и домовыми). Запас = (Гкал к начислению − Гкал по счёту) × цена 1 Гкал по счёту: начисляется жильцам сверх счёта, ' +
+        'в следующих месяцах уменьшается (Гкал к начислению меньше счёта — запас с минусом). «Запас нарастающим» к концу сезона должен прийти к нулю. ' +
+        'Пустое поле — по счёту, без запаса. В «Факт» вносите реальный счёт; запас виден в «Результате». Гкал и цена по счёту берутся из сохранённого факта.' }),
+      h('div', { class: 'scroll' }, [h('table', { class: 'grid input' }, [h('thead', {}, [head]), h('tbody', {}, rows)])]),
+      h('div', { class: 'bar' }, [
+        h('button', { class: 'primary', text: 'Сохранить Гкал к начислению · ' + zk, onclick: function () {
+          var read = function (list, old) { return list.map(function (x, i) { return x.disabled ? (old[i] === undefined ? '' : old[i]) : (x.value.trim() === '' ? '' : engineNum(x.value)); }); };
+          t.heatHouse = read(houseIn, t.heatHouse);
+          t.heatCharge = read(chargeIn, t.heatCharge);
+          saveStore('gasTariffs', G);
+        } })])
+    ]);
+  }
+
   function overManualCard() {
     var zk = app.zk;
     var G = JSON.parse(JSON.stringify(app.ctx.gasTariffs));

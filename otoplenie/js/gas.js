@@ -141,22 +141,36 @@ function gasToVirtual(r, s, t) {
  * каждый месяц жильцам начисляется ровно счёт этого месяца. Работает и для газа, и для покупного тепла.
  */
 /**
- * Запас (t.reserve[i], грн): часть введённого в «Факт» счёта, которая не является счётом поставщика,
- * а начисляется жильцам вперёд (Гавайи: квартирные показания за более длинный период, чем счёт).
- * Начисление жильцам считается от введённой суммы; счёт поставщика (billReal) = введённое − запас,
- * поэтому запас виден в «Результате» и «Начислении → ЗАПАС».
+ * Покупное тепло (Гавайи): «Гкал к начислению» (t.heatCharge[i]) вместо Гкал по счёту поставщика.
+ * Квартирные и домовые показания снимаются позже конца периода счёта, поэтому жильцам можно начислить больше Гкал,
+ * чем в счёте (или меньше в следующем месяце). Разница × цена 1 Гкал по счёту — запас месяца:
+ * начисление жильцам = счёт + запас, счёт поставщика (billReal) не меняется — запас виден в «Результате».
  */
-function gasApplyReserve(rows, tariffs) {
+function gasHeatInfo(t, row, i) {
+  // в рабочих строках после режима «в ноль» ol = 0 — сверхлимит/возмещение из счёта лежит в olReal
+  var gBill = engineNum(row.gkalHouse), bill = engineNum(row.billReal !== undefined ? row.billReal : row.bill), ol = engineNum(row.olReal !== undefined ? row.olReal : row.ol);
+  var man = t && t.heatCharge ? t.heatCharge[i] : '';
+  var isMan = man !== '' && man !== undefined && man !== null;
+  var charge = isMan ? engineNum(man) : gBill;
+  var price = gBill > 0 ? (bill - ol) / gBill : 0;
+  var house = t && t.heatHouse ? t.heatHouse[i] : '';
+  return { gBill: gBill, house: house === '' || house === undefined || house === null ? '' : engineNum(house), charge: charge, isManual: isMan,
+    price: price, reserve: gBill > 0 && bill > 0 ? engineRound((charge - gBill) * price, 2) : 0 };
+}
+
+function gasApplyHeatReserve(rows, tariffs) {
   return rows.map(function (r) {
     var t = (tariffs || {})[r.zk];
     var i = ENGINE_MONTHS.indexOf(r.month);
-    var res = t && t.reserve && i >= 0 && r.source === 'факт' ? engineNum(t.reserve[i]) : 0;
-    if (!res) return r;
+    if (!t || t.mode !== 'heat' || i < 0 || r.source !== 'факт') return r;
+    var info = gasHeatInfo(t, r, i);
+    if (!info.isManual || !(info.gBill > 0)) return r;
     var c = gasCopy(r);
     if (c.billReal === undefined) c.billReal = engineNum(c.bill);
     if (c.olReal === undefined) c.olReal = engineNum(c.ol);
-    c.billReal = engineRound(c.billReal - res, 2);
-    c.reserve = res;
+    c.bill = engineRound(engineNum(c.bill) + info.reserve, 2);
+    c.gkalHouse = info.charge;
+    c.heatInfo = info;
     return c;
   });
 }
