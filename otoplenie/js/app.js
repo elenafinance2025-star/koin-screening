@@ -700,7 +700,9 @@
         value: f[c] ? f[c].substring(1) : '', onchange: function () { f[c] = inp.value ? '~' + inp.value : ''; render(); } });
       return h('th', {}, [inp]);
     }));
-    main.appendChild(tableEl(shown, filterRow));
+    // «Результат»: общая таблица скрыта, если есть план котельной — показываются только таблицы «Котельная: план / факт»
+    var hideMain = id === 'result' && Object.keys(app.calc.boilerPF || {}).length > 0;
+    if (!hideMain) main.appendChild(tableEl(shown, filterRow));
     if (id === 'result') {
       // котельная: план («план клавка») / факт по месяцам; без загруженного плана — прежний ввод расхода за сезон
       var pf = app.calc.boilerPF || {};
@@ -713,7 +715,7 @@
         main.appendChild(boilerCostsCard());
       }
     }
-    if (TABLE_LEGENDS[id]) {
+    if (TABLE_LEGENDS[id] && !hideMain) {
       main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Что в колонках' }),
         h('dl', { class: 'legend' }, TABLE_LEGENDS[id].reduce(function (acc, x) {
           return acc.concat([h('dt', { text: x[0] }), h('dd', { text: x[1] })]);
