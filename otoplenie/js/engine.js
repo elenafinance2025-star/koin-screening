@@ -116,6 +116,8 @@ function engineCompute(inputRows, settings, journal, closed) {
     r.smoothRest = S.smoothingOn === 1 && z.smoothRest === 'по профилю' ? 1 : 0;                     // AL
     r.olProfile = S.smoothingOn === 1 && (z.olProfile || 'по профилю') === 'по профилю' ? 1 : 0;     // AM
     r.smoothPrice = S.smoothingOn === 1 && z.smoothPrice === 'одна на сезон' ? 1 : 0;              // доп. режим
+    // «Цена Гкал = затраты ÷ норма»: потери ФСО+МЗК не входят в цену Гкал счётчиков, ложатся на м² и СПЧ
+    r.priceByNorm = z.gcalBase === 'затраты ÷ норма' ? 1 : 0;
     r.weight = r.valid && r.monthIdx >= 0 ? S.weights[r.monthIdx] : 0;                              // W
   });
 
@@ -133,10 +135,13 @@ function engineCompute(inputRows, settings, journal, closed) {
     var pool = olSeason - mu * meterGk;                                                             // J
     g.forEach(function (r) {
       r.olSeason = olSeason; r.volSeason = volSeason; r.mu = mu; r.pool = pool;
+      // база цены Гкал: Гкал к распределению (счётчики + без счётчиков; потери внутри цены) или норма дома
+      // если счётчики выше нормы без потерь (rest < 0) — потерь для перераспределения нет, база прежняя
+      var base = r.priceByNorm && !r.fixed && r.norm > 0 && r.rest >= 0 ? r.norm : r.gkMeter + r.volNo;
       r.costNo = r.valid ? (r.fixed ? r.bill - r.ol - S.fixedPrice * r.gkMeter :
-        (r.areaMeter > 0 ? (r.bill - r.ol) / (r.gkMeter + r.volNo) * r.volNo : r.bill - r.ol)) : 0; // K
+        (r.areaMeter > 0 ? (r.bill - r.ol) - (r.bill - r.ol) / base * r.gkMeter : r.bill - r.ol)) : 0; // K
       r.priceRaw = r.valid ? (r.fixed ? S.fixedPrice :
-        (r.areaMeter > 0 ? (r.bill - r.ol) / (r.gkMeter + r.volNo) + mu : 0)) : 0;               // S
+        (r.areaMeter > 0 ? (r.bill - r.ol) / base + mu : 0)) : 0;                                 // S
       r.t0 = r.valid && r.reduced > 0 ? r.costNo / r.reduced : 0;                                   // V
       r.kink = r.weight > 0 && r.reduced > 0 ? r.t0 / r.weight : null;                              // X
     });
