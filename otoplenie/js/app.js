@@ -154,6 +154,7 @@
         if (!d.store.mappingFeeFix && koshtFixOverheadFee(d.store.mapping)) fixed.push('mappingFeeFix');
         if (koshtFixHawaiiVat(d.store.mapping)) fixed.push('mappingOgVat');
         if (koshtFixLpVat(d.store.mapping)) fixed.push('mappingLpVat');
+        if (koshtFixHawaiiShift(d.store.mapping, d.store['smeta_Гавайи'])) fixed.push('mappingOgShift');
         if (fixed.length) {
           var saveFlags = function () {
             return fixed.reduce(function (p, k) {

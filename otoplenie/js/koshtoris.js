@@ -42,6 +42,21 @@ function koshtFixHawaiiVat(mapping) {
   return true;
 }
 
+/**
+ * Гавайи (09.12.2026): в смету добавлена строка «запас» (17) — строки Південної теплової компанії сдвинулись 22–23 → 23–24.
+ * Срабатывает, только если в таблице прежние строки, а в загруженной смете стр. 22 пустая, а стр. 24 заполнена.
+ */
+function koshtFixHawaiiShift(mapping, smeta) {
+  var m = mapping && mapping['Гавайи'];
+  if (!m || !m.rows || !smeta || !smeta.rows) return false;
+  var v = Math.round(KOSHT_VAT_FACTOR * 1e6) / 1e6;
+  if (!koshtSameRows(m.rows.service, [[22, v], [23, v]])) return false;
+  var sum = function (r) { return (smeta.rows[String(r)] || []).reduce(function (a, x) { return a + Math.abs(engineNum(x)); }, 0); };
+  if (sum(22) > 0 || !(sum(24) > 0)) return false;
+  m.rows.service = [[23, KOSHT_VAT_FACTOR], [24, KOSHT_VAT_FACTOR]];
+  return true;
+}
+
 function koshtSameRows(a, b) {
   return JSON.stringify((a || []).map(function (p) { return [p[0], Math.round(p[1] * 1e6) / 1e6]; })) === JSON.stringify(b);
 }
@@ -127,7 +142,7 @@ function koshtDefaultMapping() {
         // стр. 14 — налог на прибыль 1 %, стр. 15–16 — тепловая энергия и перерасчёт (в кошторис не входят)
         overhead: [[14, 1]],                       // налог на прибыль 1 %
         mgmt: [[8, 1], [11, 1]],                   // инженер-теплотехник, ЕСВ
-        service: [[22, v], [23, v]],               // Південна теплова компанія, корп. 1 и 2
+        service: [[23, v], [24, v]],               // Південна теплова компанія, корп. 1 и 2 (после строки «запас» — 23–24)
         utilities: [[10, v]],                      // электроснабжение теплопунктов
         routine: [],
         gasdist: [],
