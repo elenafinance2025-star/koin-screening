@@ -111,7 +111,10 @@
       koshtFact[zk] = koshtCompute(sm.rows, mapping[zk], area, manual[zk] || {});
     });
     var snap = store('koshtPlan', null);
+    var smetaRows = {};
+    Object.keys(mapping).forEach(function (zk) { var sm = store('smeta_' + zk, null); if (sm) smetaRows[zk] = sm.rows; });
     return {
+      klavka: repKlavka(function (k) { return store(k, null); }), smetaRows: smetaRows,
       plan: app.data.plan, fact: app.data.fact, settings: settings, mapping: mapping, manual: manual,
       requisites: store('requisites', seedRequisites()), sourceFileId: store('sourceFileId', DEFAULT_SOURCE_FILE_ID),
       journal: journal, closed: closed, koshtFact: koshtFact, koshtPlan: snap ? snap.kosht : koshtFact,
@@ -697,7 +700,18 @@
       return h('th', {}, [inp]);
     }));
     main.appendChild(tableEl(shown, filterRow));
-    if (id === 'result') main.appendChild(boilerCostsCard());   // ввод расхода котельной — под результатом
+    if (id === 'result') {
+      // котельная: план («план клавка») / факт по месяцам; без загруженного плана — прежний ввод расхода за сезон
+      var pf = app.calc.boilerPF || {};
+      var zks = ZK_ORDER.filter(function (zk) { return pf[zk]; });
+      if (zks.length) {
+        main.appendChild(h('h3', { text: 'Котельная: план / факт' }));
+        zks.forEach(function (zk) { main.appendChild(tableEl(repBoilerPFTable(zk, pf[zk]))); });
+      } else {
+        main.appendChild(h('p', { class: 'hint warntext', text: 'План котельной не загружен: «Кошторис» → «Загрузить сметы из файла» (читается и лист «' + KLAVKA_SHEET + '»).' }));
+        main.appendChild(boilerCostsCard());
+      }
+    }
     if (TABLE_LEGENDS[id]) {
       main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Что в колонках' }),
         h('dl', { class: 'legend' }, TABLE_LEGENDS[id].reduce(function (acc, x) {
@@ -865,7 +879,7 @@
     var sheets = Object.keys(ctx.mapping).map(function (zk) {
       var m = ctx.mapping[zk];
       return { zk: zk, sheet: m.sheet, novCol: m.novCol, areaCell: m.areaCell };
-    });
+    }).concat(KLAVKA_BLOCKS.map(function (b) { return { zk: b.key, sheet: KLAVKA_SHEET, novCol: b.col, areaCell: 'A1' }; }));
     run('Читаю сметы из файла на Диске…', api('importSmeta', { fileId: ctx.sourceFileId, sheets: sheets })).then(function (d) {
       Object.keys(d.smeta).forEach(function (zk) { app.data.store['smeta_' + zk] = d.smeta[zk]; });
       recompute(); render();

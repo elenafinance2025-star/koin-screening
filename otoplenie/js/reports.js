@@ -67,16 +67,18 @@ function repBuildAll(ctx) {
   var workCalc = repSortRows(engineCompute(work, S, ctx.journal || {}, ctx.closed || {}));
   var factIdx = repIndex(ctx.fact || []);
   var planIdx = repIndex(planCalc);
+  var boilerPF = ctx.klavka ? repBoilerPF(ctx.klavka, workCalc, ctx.koshtFact, ctx.smetaRows || {}, ctx.mapping || {}) : {};
   return {
     planCalc: planCalc,
     workCalc: workCalc,
+    boilerPF: boilerPF,
     tables: [
       repTariffs(workCalc, ctx.koshtFact),
       repAccrual(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact, ctx.devArea || {}, ctx.devTariff || {}),
       repOverlimit(planIdx, workCalc, factIdx),
       repPlanFact(planIdx, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact),
       repDetails(workCalc),
-      repResult(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact, ctx.boilerCosts || {})
+      repResult(planCalc, workCalc, factIdx, ctx.koshtPlan, ctx.koshtFact, ctx.boilerCosts || {}, boilerPF)
     ]
   };
 }
@@ -93,6 +95,118 @@ var REP_VAT = 1.2;
 
 function repSet(v) { return v !== '' && v !== undefined && v !== null; }
 
+// ---------- Котельная: план («план клавка») / факт по месяцам ----------
+/** Лист плана доходности в файле смет и где в нём плановые колонки ЖК (читается вместе со сметами блоками по 5 колонок). */
+var KLAVKA_SHEET = 'Сезон 26-27 (план клавка)';
+var KLAVKA_BLOCKS = [{ key: 'klavka_C', col: 'C' }, { key: 'klavka_I', col: 'I' }];
+var KLAVKA_SRC = { 'Атлант': ['klavka_C', 0], 'Лимнос': ['klavka_C', 2], 'Лузановский Парк': ['klavka_C', 4], 'Гавайи': ['klavka_I', 0] };
+var KLAVKA_ROWS = { accrual: 16, expense: 17, resp: 19, oper: 20, optim: 21, esv: 22, tax: 23, water: 25, elec: 26, gasdist: 27,
+  service: 28, training: 29, other: 30, corr: 32 };
+/** Оператор котельной в плане — по дням работы (26 дней ноября + полные месяцы). */
+var KLAVKA_OPER_DAYS = [26, 31, 31, 28, 31];
+
+/** getStore(key) → сохранённый блок листа; результат: { zk: { accrual, expense, resp, … } } (только ЖК с ненулевым планом). */
+function repKlavka(getStore) {
+  var out = {};
+  Object.keys(KLAVKA_SRC).forEach(function (zk) {
+    var src = KLAVKA_SRC[zk], blk = getStore('smeta_' + src[0]);
+    if (!blk || !blk.rows) return;
+    var o = {};
+    Object.keys(KLAVKA_ROWS).forEach(function (k) {
+      var row = blk.rows[String(KLAVKA_ROWS[k])];
+      o[k] = row ? engineNum(row[src[1]]) : 0;
+    });
+    if (o.accrual > 0) out[zk] = o;
+  });
+  return out;
+}
+
+/**
+ * План и факт котельной по месяцам. План месяца = план сезона × доля месяца (ноябрь при 4,5 мес. — половина),
+ * оператор — по дням. Факт (месяцы с введённым счётом): начислено = тариф котельной месяца × площадь;
+ * расход — зарплата, ЕСВ, оптимизация, сервис, обучение, прочее как в плане месяца; свет, вода и распределение газа — из сметы месяца;
+ * налоги = 1 % × (газ + котельная) + 20 % × (котельная − вода − свет − распределение газа − сервис − обучение).
+ */
+function repBoilerPF(klavka, workCalc, koshtFact, smetaRows, mapping) {
+  var out = {};
+  var daysSum = KLAVKA_OPER_DAYS.reduce(function (a, b) { return a + b; }, 0);
+  Object.keys(klavka).forEach(function (zk) {
+    var K = klavka[zk];
+    var months = koshtFact && koshtFact[zk] ? koshtFact[zk].months : engineNum((mapping[zk] || {}).months) || 4.5;
+    var area = repKoshtArea(koshtFact, zk);
+    var rows = (smetaRows || {})[zk] || {};
+    var mp = (mapping || {})[zk] || { rows: {} };
+    var raw = function (key, i) {
+      return ((mp.rows || {})[key] || []).reduce(function (s, x) { var r = rows[String(x[0])]; return s + (r ? engineNum(r[i]) : 0); }, 0);
+    };
+    var w = {};
+    (workCalc || []).forEach(function (r) { if (r.zk === zk) w[r.monthIdx] = r; });
+    var list = ENGINE_MONTHS.map(function (m, i) {
+      var sh = koshtMonthShare(i, months) / months, ds = KLAVKA_OPER_DAYS[i] / daysSum;
+      var p = {};
+      ['resp', 'esv', 'tax', 'water', 'elec', 'gasdist', 'service', 'training', 'other', 'accrual', 'corr'].forEach(function (k) { p[k] = K[k] * sh; });
+      p.oper = K.oper * ds;
+      var base = K.resp + K.oper;
+      p.optim = base > 0 ? K.optim * (p.resp + p.oper) / base : K.optim * sh;
+      p.expense = p.resp + p.oper + p.optim + p.esv + p.tax + p.water + p.elec + p.gasdist + p.service + p.training + p.other;
+      p.result = p.accrual - p.expense;
+      var r = w[i], f = null;
+      if (r && r.source === 'факт') {
+        f = { accrual: repBoilerTariff(koshtFact, zk, i, true) * area, util: raw('utilities', i), gasdist: raw('gasdist', i) };
+        var fixed = p.resp + p.oper + p.optim + p.esv + p.service + p.training + p.other;
+        f.tax = 0.01 * (engineNum(r.charged) + f.accrual) + 0.2 * (f.accrual - f.util - f.gasdist - p.service - p.training);
+        f.expense = fixed + f.util + f.gasdist + f.tax;
+        f.result = f.accrual - f.expense;
+        f.corr = p.corr;
+      }
+      return { month: m, plan: p, fact: f };
+    });
+    var sum = function (fn) { return list.reduce(function (s, x) { return s + fn(x); }, 0); };
+    var season = { accrual: K.accrual, expense: K.expense, result: K.accrual - K.expense, corr: K.corr };
+    var fc = {
+      accrual: sum(function (x) { return x.fact ? x.fact.accrual : x.plan.accrual; }),
+      expense: sum(function (x) { return x.fact ? x.fact.expense : x.plan.expense; }),
+      corr: K.corr
+    };
+    fc.result = fc.accrual - fc.expense;
+    out[zk] = { months: list, season: season, forecast: fc };
+  });
+  return out;
+}
+
+/** Таблица «Котельная: план / факт» одного ЖК (как в отчёте по доходности). */
+function repBoilerPFTable(zk, d) {
+  var done = d.months.filter(function (x) { return x.fact; });
+  var headers = ['Статья'], formats = ['text'];
+  done.forEach(function (x) { headers.push(x.month + ' план', x.month + ' факт'); formats.push('money', 'money'); });
+  headers.push('План сезона', 'Прогноз сезона'); formats.push('money', 'money');
+  var line = function (label, fn, opt) {
+    var row = [label];
+    done.forEach(function (x) {
+      if (opt === 'dev') { row.push('', (x.fact.result - x.fact.corr) - (x.plan.result - x.plan.corr)); return; }
+      row.push(fn(x.plan), fn(x.fact));
+    });
+    if (opt === 'dev') row.push('', (d.forecast.result - d.forecast.corr) - (d.season.result - d.season.corr));
+    else row.push(fn(d.season), fn(d.forecast));
+    return row;
+  };
+  var rows = [
+    line('Начислено жильцам', function (v) { return v.accrual; }),
+    line('Расход', function (v) { return v.expense; }),
+    line('Результат', function (v) { return v.result; }),
+    line('− корректировки партнёрам', function (v) { return -v.corr; }),
+    line('Итог котельная', function (v) { return v.result - v.corr; }),
+    line('Отклонение от плана', null, 'dev')
+  ];
+  return {
+    id: 'boilerpf_' + zk, title: 'Котельная ' + zk + ' (при 100 % оплат)',
+    note: 'План — «' + KLAVKA_SHEET + '», месяц = сезон × доля месяца (оператор — по дням). Факт — месяцы с введённым счётом: начислено по тарифу котельной месяца; ' +
+      'свет, вода, распределение газа — из сметы месяца; зарплата, сервис, обучение, прочее — как в плане; налоги — 1 % от газа и котельной + 20 % от котельной без вода/свет/распределение/сервис/обучение. ' +
+      'Прогноз сезона — факт прошедших месяцев + план остальных.',
+    headers: headers, formats: formats, rows: rows, totalIdx: [4, 5]
+  };
+}
+
 function repResultCostPlan(kosht, c) {
   if (c && repSet(c.planCost)) return { value: engineNum(c.planCost), src: 'план введён' };
   var hasPlan = c && (c.planAdmin !== '' && c.planAdmin !== undefined && c.planAdmin !== null ||
@@ -101,7 +215,7 @@ function repResultCostPlan(kosht, c) {
   return { value: kosht ? kosht.season.gross : 0, src: kosht ? 'план = кошторис' : 'нет кошториса' };
 }
 
-function repResult(planCalc, workCalc, factIdx, koshtPlan, koshtFact, costs) {
+function repResult(planCalc, workCalc, factIdx, koshtPlan, koshtFact, costs, boilerPF) {
   var rows = [];
   var sum = function (list, f) { return list.reduce(function (s, r) { return s + engineNum(f(r)); }, 0); };
   var all = { accGasP: 0, accGasD: 0, accGasF: 0, billP: 0, billD: 0, billF: 0, accBP: 0, accBD: 0, accBF: 0, costP: 0, costF: 0 };
@@ -129,6 +243,11 @@ function repResult(planCalc, workCalc, factIdx, koshtPlan, koshtFact, costs) {
     var cp = repResultCostPlan(koshtPlan && koshtPlan[zk], c);
     var hasFact = repSet(c.factCost) || repSet(c.factAdmin) || repSet(c.factOper);
     var factCost = repSet(c.factCost) ? engineNum(c.factCost) : engineNum(c.factAdmin) * REP_VAT + engineNum(c.factOper);
+    var pf = boilerPF && boilerPF[zk];
+    if (pf) {   // расход котельной из «план клавка» (+ корректировки партнёрам); прогноз — с фактом прошедших месяцев
+      cp = { value: pf.season.expense + pf.season.corr, src: 'план клавка: расход + корректировки' };
+      hasFact = true; factCost = pf.forecast.expense + pf.forecast.corr;
+    }
     var v = {
       accGasP: sum(p, function (r) { return r.charged; }), accGasD: sum(wf, function (r) { return r.charged; }),
       accGasF: sum(w, function (r) { return r.charged; }),
@@ -139,15 +258,16 @@ function repResult(planCalc, workCalc, factIdx, koshtPlan, koshtFact, costs) {
       costP: cp.value, costF: hasFact ? factCost : cp.value
     };
     var srcGas = wf.length === w.length ? 'факт за все месяцы' : wf.length ? 'факт ' + wf.length + ' мес. + план ' + (w.length - wf.length) + ' мес.' : 'нет факта — план';
+    if (pf) { v.accBP = pf.season.accrual; v.accBF = pf.forecast.accrual; }   // начислено котельной — как в таблице «план / факт»
     if (!wf.length) { v.accGasD = ''; v.billD = ''; v.accBD = ''; }
     Object.keys(all).forEach(function (k) { if (typeof v[k] === 'number') all[k] += v[k]; });
-    block(zk, v, srcGas, hasFact ? 'факт за сезон' : cp.src + ' (факта ещё нет)');
+    block(zk, v, srcGas, pf ? 'план клавка; прогноз — факт месяцев + план' : hasFact ? 'факт за сезон' : cp.src + ' (факта ещё нет)');
   });
   if (rows.length > 7) block('Все ЖК', all, '', '');
   return {
     id: 'result', title: 'Результат сезона: начислено − расход',
     note: 'Плюс — доход, минус — убыток. Газ — с НДС (в начислении и в счетах поставщика он одинаков и сокращается). ' +
-      'Котельная — тоже с НДС: начислено по тарифу кошториса, расход — сумма с НДС, внесённая над таблицей. ' +
+      'Котельная — с НДС: план и прогноз — из таблиц «Котельная: план / факт» ниже (расход включает корректировки партнёрам); если план клавка не загружен — расход, внесённый вручную. ' +
       '«Факт на сегодня» — только месяцы с введённым счётом. «Прогноз на конец сезона» — факт там, где он есть, остальное по плану. Расход котельной — за сезон: до ввода факта берётся план.',
     headers: ['ЖК', 'Статья', 'План на сезон, грн', 'Факт на сегодня, грн', 'Прогноз на конец сезона, грн', 'Прогноз − план, грн', 'Источник'],
     formats: ['text', 'text', 'money', 'money', 'money', 'money', 'text'],
