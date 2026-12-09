@@ -970,7 +970,7 @@
       modes.appendChild(h('tr', {}, [h('td', { class: 'lbl', text: zk }), h('td', {}, [sel('smoothRest', ['нет', 'по профилю'])]),
         h('td', {}, [sel('smoothPrice', ['по месяцам', 'одна на сезон'])]),
         h('td', {}, [sel('olProfile', ['по профилю', 'пропорционально'])]),
-        h('td', {}, zk === 'Гавайи' ? [h('span', { class: 'hint', text: 'фиксированная' })] : [sel('gcalBase', ['с потерями', 'затраты ÷ норма'])])]));
+        h('td', {}, zk === 'Гавайи' ? [h('span', { class: 'hint', text: 'фиксированная' })] : zk === 'Лузановский Парк' ? [h('span', { class: 'hint', text: 'нет теплосчётчиков' })] : [sel('gcalBase', ['с потерями', 'затраты ÷ норма'])])]));
     });
     main.appendChild(h('section', { class: 'card' }, [h('h3', { text: 'Параметры методики' }), form,
       h('h4', { text: 'Режимы сглаживания по ЖК' }),
