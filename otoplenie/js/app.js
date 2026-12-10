@@ -1007,7 +1007,10 @@
       var modeSel = h('select', { onchange: function () { t.mode = modeSel.value; } }, [['gas', 'газ (котельная): счёт из объёма'], ['heat', 'покупное тепло / ввод счёта вручную']]
         .map(function (o) { return h('option', { value: o[0], text: o[1], selected: t.mode === o[0] ? 'selected' : null }); }));
       f.appendChild(h('label', { text: 'Режим' })); f.appendChild(modeSel);
-      [['limit', 'Лимит на сезон, тыс. м³ (0 — лимита нет)'], ['priceLimit', 'Цена в пределах лимита, грн/тыс. м³'], ['priceOver', 'Цена сверх лимита — плановая / прогноз, грн/тыс. м³']].forEach(function (x) {
+      // покупное тепло (Гавайи): поля лимита и цен газа не нужны — не показываем (значения сохраняются как были)
+      var heatMode = t.mode === 'heat';
+      if (heatMode) { f.appendChild(h('span')); f.appendChild(h('span', { class: 'hint', text: 'Покупное тепло: лимит и цены газа не используются, счёт вносится на «Вводе».' })); }
+      (heatMode ? [] : [['limit', 'Лимит на сезон, тыс. м³ (0 — лимита нет)'], ['priceLimit', 'Цена в пределах лимита, грн/тыс. м³'], ['priceOver', 'Цена сверх лимита — плановая / прогноз, грн/тыс. м³']]).forEach(function (x) {
         f.appendChild(h('label', { text: x[1] }));
         f.appendChild(h('input', { value: String(t[x[0]]).replace('.', ','), onchange: function (e) { t[x[0]] = engineNum(e.target.value); } }));
       });
@@ -1020,14 +1023,14 @@
       ].map(function (o) { return h('option', { value: o[0], text: o[1], selected: (t.limitRule || 'season') === o[0] ? 'selected' : null }); }));
       f.appendChild(h('label', { text: 'Начисление сверхлимита жильцам' })); f.appendChild(ruleSel);
       f.appendChild(h('span')); f.appendChild(h('span', { class: 'hint', text: '«В ноль»: дополнительно в «Режимах сглаживания» поставьте «Тариф без счётчика и СПЧ» = нет и «Цена Гкал» = по месяцам (для Гавайев цена Гкал фиксированная, её не трогать).' }));
-      f.appendChild(h('label', { text: 'Доля лимита по месяцам (поставщик), тыс. м³' }));
-      f.appendChild(h('div', { class: 'months5' }, ENGINE_MONTHS.map(function (m, i) {
+      if (!heatMode) f.appendChild(h('label', { text: 'Доля лимита по месяцам (поставщик), тыс. м³' }));
+      if (!heatMode) f.appendChild(h('div', { class: 'months5' }, ENGINE_MONTHS.map(function (m, i) {
         return h('label', { class: 'mini' }, [h('span', { text: m }), h('input', { value: t.limitMonths[i] !== '' && t.limitMonths[i] !== undefined ? String(t.limitMonths[i]).replace('.', ',') : '',
           placeholder: '—', inputmode: 'decimal', onchange: function (e) { var v = e.target.value.trim(); t.limitMonths[i] = v === '' ? '' : engineNum(v); } })]);
       })));
       t.priceOverByMonth = t.priceOverByMonth || ['', '', '', '', ''];
-      f.appendChild(h('label', { text: 'Цена сверх лимита по месяцам (из счетов), грн/тыс. м³' }));
-      f.appendChild(h('div', { class: 'months5' }, ENGINE_MONTHS.map(function (m, i) {
+      if (!heatMode) f.appendChild(h('label', { text: 'Цена сверх лимита по месяцам (из счетов), грн/тыс. м³' }));
+      if (!heatMode) f.appendChild(h('div', { class: 'months5' }, ENGINE_MONTHS.map(function (m, i) {
         return h('label', { class: 'mini' }, [h('span', { text: m }), h('input', { value: t.priceOverByMonth[i] ? String(t.priceOverByMonth[i]).replace('.', ',') : '',
           placeholder: '—', inputmode: 'decimal', onchange: function (e) { var v = e.target.value.trim(); t.priceOverByMonth[i] = v === '' ? '' : engineNum(v); } })]);
       })));
