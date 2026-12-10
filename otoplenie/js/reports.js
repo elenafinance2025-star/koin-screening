@@ -100,8 +100,12 @@ function repSet(v) { return v !== '' && v !== undefined && v !== null; }
 var KLAVKA_SHEET = 'Сезон 26-27 (план клавка)';
 var KLAVKA_BLOCKS = [{ key: 'klavka_C', col: 'C' }, { key: 'klavka_I', col: 'I' }];
 var KLAVKA_SRC = { 'Атлант': ['klavka_C', 0], 'Лимнос': ['klavka_C', 2], 'Лузановский Парк': ['klavka_C', 4], 'Гавайи': ['klavka_I', 0] };
+// с 10.12.2026 после «Сервиса» (28) добавлена строка 29 «Ремонтные работы»: обучение 30, прочее 31, итог 32, корректировки 33
 var KLAVKA_ROWS = { accrual: 16, expense: 17, resp: 19, oper: 20, optim: 21, esv: 22, tax: 23, water: 25, elec: 26, gasdist: 27,
-  service: 28, training: 29, other: 30, corr: 32 };
+  service: 28, repair: 29, training: 30, other: 31, corr: 33 };
+// прежняя раскладка (без строки «Ремонтные работы») — узнаётся по строке 31 = начислено − расход
+var KLAVKA_ROWS_OLD = { accrual: 16, expense: 17, resp: 19, oper: 20, optim: 21, esv: 22, tax: 23, water: 25, elec: 26, gasdist: 27,
+  service: 28, repair: 0, training: 29, other: 30, corr: 32 };
 /** Оператор котельной в плане — по дням работы (26 дней ноября + полные месяцы). */
 var KLAVKA_OPER_DAYS = [26, 31, 31, 28, 31];
 
@@ -112,10 +116,10 @@ function repKlavka(getStore) {
     var src = KLAVKA_SRC[zk], blk = getStore('smeta_' + src[0]);
     if (!blk || !blk.rows) return;
     var o = {};
-    Object.keys(KLAVKA_ROWS).forEach(function (k) {
-      var row = blk.rows[String(KLAVKA_ROWS[k])];
-      o[k] = row ? engineNum(row[src[1]]) : 0;
-    });
+    var val = function (n) { var row = blk.rows[String(n)]; return row ? engineNum(row[src[1]]) : 0; };
+    var old = Math.abs(val(31) - (val(16) - val(17))) < 1 && Math.abs(val(32) - (val(16) - val(17))) >= 1;
+    var map = old ? KLAVKA_ROWS_OLD : KLAVKA_ROWS;
+    Object.keys(map).forEach(function (k) { o[k] = map[k] ? val(map[k]) : 0; });
     if (o.accrual > 0) out[zk] = o;
   });
   return out;
@@ -144,16 +148,16 @@ function repBoilerPF(klavka, workCalc, koshtFact, smetaRows, mapping) {
     var list = ENGINE_MONTHS.map(function (m, i) {
       var sh = koshtMonthShare(i, months) / months, ds = KLAVKA_OPER_DAYS[i] / daysSum;
       var p = {};
-      ['resp', 'esv', 'tax', 'water', 'elec', 'gasdist', 'service', 'training', 'other', 'accrual', 'corr'].forEach(function (k) { p[k] = K[k] * sh; });
+      ['resp', 'esv', 'tax', 'water', 'elec', 'gasdist', 'service', 'repair', 'training', 'other', 'accrual', 'corr'].forEach(function (k) { p[k] = K[k] * sh; });
       p.oper = K.oper * ds;
       var base = K.resp + K.oper;
       p.optim = base > 0 ? K.optim * (p.resp + p.oper) / base : K.optim * sh;
-      p.expense = p.resp + p.oper + p.optim + p.esv + p.tax + p.water + p.elec + p.gasdist + p.service + p.training + p.other;
+      p.expense = p.resp + p.oper + p.optim + p.esv + p.tax + p.water + p.elec + p.gasdist + p.service + p.repair + p.training + p.other;
       p.result = p.accrual - p.expense;
       var r = w[i], f = null;
       if (r && r.source === 'факт') {
         f = { accrual: repBoilerTariff(koshtFact, zk, i, true) * area, util: raw('utilities', i), gasdist: raw('gasdist', i) };
-        var fixed = p.resp + p.oper + p.optim + p.esv + p.service + p.training + p.other;
+        var fixed = p.resp + p.oper + p.optim + p.esv + p.service + p.repair + p.training + p.other;
         f.tax = 0.01 * (engineNum(r.charged) + f.accrual) + 0.2 * (f.accrual - f.util - f.gasdist - p.service - p.training);
         f.expense = fixed + f.util + f.gasdist + f.tax;
         f.result = f.accrual - f.expense;
@@ -201,7 +205,7 @@ function repBoilerPFTable(zk, d) {
   return {
     id: 'boilerpf_' + zk, title: 'Котельная ' + zk + ' (при 100 % оплат)',
     note: 'План — «' + KLAVKA_SHEET + '», месяц = сезон × доля месяца (оператор — по дням). Факт — месяцы с введённым счётом: начислено по тарифу котельной месяца; ' +
-      'свет, вода, распределение газа — из сметы месяца; зарплата, сервис, обучение, прочее — как в плане; налоги — 1 % от газа и котельной + 20 % от котельной без вода/свет/распределение/сервис/обучение. ' +
+      'свет, вода, распределение газа — из сметы месяца; зарплата, сервис, ремонт, обучение, прочее — как в плане; налоги — 1 % от газа и котельной + 20 % от котельной без вода/свет/распределение/сервис/обучение. ' +
       'Прогноз сезона — факт прошедших месяцев + план остальных.',
     headers: headers, formats: formats, rows: rows, totalIdx: [4, 5]
   };
