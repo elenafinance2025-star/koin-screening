@@ -106,8 +106,8 @@ var KLAVKA_ROWS = { accrual: 16, expense: 17, resp: 19, oper: 20, optim: 21, esv
 // прежняя раскладка (без строки «Ремонтные работы») — узнаётся по строке 31 = начислено − расход
 var KLAVKA_ROWS_OLD = { accrual: 16, expense: 17, resp: 19, oper: 20, optim: 21, esv: 22, tax: 23, water: 25, elec: 26, gasdist: 27,
   service: 28, repair: 0, training: 29, other: 30, corr: 32 };
-/** Оператор котельной в плане — по дням работы (26 дней ноября + полные месяцы). */
-var KLAVKA_OPER_DAYS = [26, 31, 31, 28, 31];
+/** Оператор котельной в плане — по дням работы (27 дней ноября + полные месяцы). */
+var KLAVKA_OPER_DAYS = [27, 31, 31, 28, 31];   // 10.12.2026: старт 4 ноября — 27 дней
 
 /** getStore(key) → сохранённый блок листа; результат: { zk: { accrual, expense, resp, … } } (только ЖК с ненулевым планом). */
 function repKlavka(getStore) {
